@@ -153,15 +153,7 @@ static void init_ohos_socket_hook()
 	install_ohos_socket_hook();
 }
 
-__attribute__((constructor())) static void __musl_socket_initialize()
-{
-	bool begin_flag = __get_socket_hook_begin_flag();
-	MUSL_LOGI("Netsys, %d begin musl_socket_initialize, flag %d.\n", getpid(), begin_flag);
-	if (!begin_flag) {
-		__socket_hook_begin_flag = true;
-		init_ohos_socket_hook();
-	}
-}
+
 
 #ifndef USE_RACEGUARD
 __attribute__((constructor())) static void __musl_socket_initialize() 
