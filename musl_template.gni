@@ -415,7 +415,7 @@ template("static_and_shared_libs_template") {
       "-fstack-protector-strong",
     ]
 
-    if (!(use_libfuzzer || is_mac || is_asan || is_tsan || use_clang_coverage) && __use_flto) {
+    if (!(use_libfuzzer || is_mac || is_asan || is_tsan || use_clang_coverage || use_raceguard) && __use_flto) {
       cflags += [ "-flto" ]
     } else {
       not_needed([ "__use_flto" ])
@@ -528,7 +528,7 @@ template("static_and_shared_libs_template") {
       ]
     }
 
-    if (is_asan || is_tsan) {
+    if (is_asan || is_tsan || use_raceguard) {
       defines = [
         "NSLIST_DEFAULT_SIZE=1600",
         "DSOLIST_DEFAULT_SIZE=1600",
@@ -539,6 +539,9 @@ template("static_and_shared_libs_template") {
       }
       if (is_tsan) {
         defines += [ "IS_TSAN" ]
+      }
+      if (use_raceguard) {
+        defines += [ "USE_RACEGUARD" ]
       }
     } else {
       defines = [
@@ -1387,7 +1390,7 @@ template("musl_libs") {
     # Note that build framework puts the "tsan" lib in the "asan" directory(like /system/asan/lib64).
     # We need to take advantage of the ability of the asan version of libc to find the lib from the asan directory.
     sources = [ _libc_shared_so ]
-    if (is_asan || is_tsan) {
+    if (is_asan || is_tsan || use_raceguard) {
       asan = "-asan"
     } else {
       asan = ""
@@ -1410,7 +1413,7 @@ template("musl_libs") {
       # Note that build framework puts the "tsan" lib in the "asan" directory(like /system/asan/lib64).
       # We need to take advantage of the ability of the asan version of libc to find the lib from the asan directory.
       sources = [ _libc_shared_so ]
-      if (is_asan || is_tsan) {
+      if (is_asan || is_tsan || use_raceguard) {
         asan = "-asan"
       } else {
         asan = ""

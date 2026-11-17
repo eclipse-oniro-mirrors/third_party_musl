@@ -162,4 +162,11 @@ __attribute__((constructor())) static void __musl_socket_initialize()
 		init_ohos_socket_hook();
 	}
 }
+
+#ifndef USE_RACEGUARD
+__attribute__((constructor())) static void __musl_socket_initialize() 
+{
+	bool begin_flag = __get_socket_hook_begin_flag();
+}
+#endif
 #endif
