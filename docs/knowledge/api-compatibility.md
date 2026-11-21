@@ -31,14 +31,16 @@ libc.map.txt     ← ABI 层：符号可见性（链接期契约）
 
 ### libc.map.txt 结构
 
-GNU ld version script（2121行），控制 libc.so 的符号可见性：
+GNU ld version script，控制 libc.so 的符号可见性：
 
 ```
-{ global:     ← 导出符号列表（2117个），每行 "symbol;"
+{ global:     ← 导出符号列表，每行 "symbol;"
     ...
   local: *;   ← 隐藏所有未列出符号
 }
 ```
+
+具体行数与符号数以仓库内 `libc.map.txt` 实际内容为准（随版本演进会变化）。
 
 通过 GN 构建的 `-Wl,--version-script=libc.map.txt` 生效。
 
@@ -66,7 +68,7 @@ GNU ld version script（2121行），控制 libc.so 的符号可见性：
 |---|---|
 | **API** | Application Programming Interface，编译期契约（头文件中的函数签名/类型/常量） |
 | **ABI** | Application Binary Interface，链接期契约（libc.so 导出的符号集合和调用约定） |
-| **libc.map.txt** | ld version script，控制 libc.so 符号导出的唯一源头（2121行，2117个符号） |
+| **libc.map.txt** | ld version script，控制 libc.so 符号导出的唯一源头 |
 | **version script** | GNU ld 链接器脚本格式：`global:` 列出导出符号，`local: *;` 隐藏其余 |
 | **NDK 合规** | NDK（Native Development Kit）对公开头文件和符号导出的合规性要求 |
 | **MUSL_EXTERNAL_FUNCTION** | 编译宏，控制 PC 专有 API 的可见性。由 GN 标志 `musl_extended_function` 控制，PC 构建开启，移动端关闭 |

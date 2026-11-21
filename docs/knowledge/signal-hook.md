@@ -26,7 +26,7 @@ OpenHarmony 需要在标准 C 库行为之上叠加系统级监控和调试能�
 
 ### hook：可插拔 dispatch table
 
-- `MallocDispatchType` 结构包含 17 个函数指针（malloc/free/calloc/realloc/mmap 等），通过原子指针切换
+- `MallocDispatchType` 结构包含若干函数指针（malloc/free/calloc/realloc/mmap 等），通过原子指针切换
 - 三级标志检查：全局 hook 标志 → 进程级 hook 标志 → 自定义 hook 标志，均为原子操作
 - dispatch table 为 NULL 时直接调用原始函数，对非 hook 进程零开销
 - GWP-ASan 和 malloc-opt 通过 `#ifdef` 与 hook table 共存
@@ -45,7 +45,7 @@ OpenHarmony 需要在标准 C 库行为之上叠加系统级监控和调试能�
 | **special signal handler** | OH 系统级信号处理器（crash/leak/watchdog），优先于用户 handler 执行 | 信号层 |
 | **signal_chain_handler** | 内核级单一多路复用器，遍历执行特殊 handler + 用户 handler | 信号层 |
 | **RESTRACE** | 资源追踪钩子机制，在 malloc/socket 等分配点注入 Hiprofiler 回调 | 函数调用层 |
-| **MallocDispatchType** | 可插拔分配器 dispatch table，17 个函数指针 | 函数调用层 |
+| **MallocDispatchType** | 可插拔分配器 dispatch table，函数指针集合（malloc/free/calloc/realloc/mmap 等） | 函数调用层 |
 | **HOOK_ENABLE** | 编译宏，开启用户态 hook 机制 | 函数调用层 |
 | **restrace** / **memtrace** | Hiprofiler 注入的资源追踪/内存追踪回调 | 函数调用层 |
 | **OHOS_FDTRACK_HOOK_ENABLE** | 编译宏，开启 fd 泄漏检测 | 函数调用层 |
@@ -56,14 +56,14 @@ OpenHarmony 需要在标准 C 库行为之上叠加系统级监控和调试能�
 
 | 机制 | 位置 | 说明 |
 |---|---|---|
-| 信号链核心 | `src/sigchain/linux/sigchain.c` (618行) | 处理器注册/多路复用/拦截 sigmask |
-| hook 初始化 | `src/hook/linux/musl_preinit.c` (850行) | dispatch table 初始化、SO hook 加载 |
-| malloc hook 调度 | `src/hook/linux/malloc_common.c` (233行) | malloc/free 等函数的 dispatch 分发 |
-| 资源追踪 | `src/hook/linux/memory_trace.c` (220行) | memtrace/restrace 回调注入 |
-| fd 泄漏检测 | `src/hook/linux/musl_fdtrack.c` (191行) | fd 追踪 hook |
+| 信号链核心 | `src/sigchain/linux/sigchain.c` | 处理器注册/多路复用/拦截 sigmask |
+| hook 初始化 | `src/hook/linux/musl_preinit.c` | dispatch table 初始化、SO hook 加载 |
+| malloc hook 调度 | `src/hook/linux/malloc_common.c` | malloc/free 等函数的 dispatch 分发 |
+| 资源追踪 | `src/hook/linux/memory_trace.c` | memtrace/restrace 回调注入 |
+| fd 泄漏检测 | `src/hook/linux/musl_fdtrack.c` | fd 追踪 hook |
 | socket hook | `src/hook/linux/socket_common.c` | socket fd 创建追踪 |
-| dispatch 类型定义 | `src/hook/linux/musl_malloc_dispatch.h` (96行) | MallocDispatchType 结构 |
-| syscall hooks | `src/syscall_hooks/linux/syscall_hooks.c` (83行) | set_syscall_hooks 安装 |
+| dispatch 类型定义 | `src/hook/linux/musl_malloc_dispatch.h` | MallocDispatchType 结构 |
+| syscall hooks | `src/syscall_hooks/linux/syscall_hooks.c` | set_syscall_hooks 安装 |
 | 构建开关 | `musl_template.gni` — `soft_hook_config` | HOOK_ENABLE/OHOS_SOCKET_HOOK_ENABLE/OHOS_FDTRACK_HOOK_ENABLE |
 
 ## 约束

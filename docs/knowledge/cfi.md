@@ -62,8 +62,8 @@ OH 实现对应 LLVM 的 CFI Cross-DSO 方案：Clang 的 `-fsanitize=cfi -fsani
 
 | 机制 | 位置 | 说明 |
 |---|---|---|
-| CFI 核心运行时 | `ldso/linux/cfi.c` (667行) | slowpath/slowpath_diag、shadow 创建/映射/解除 |
-| CFI 类型定义 | `ldso/linux/cfi.h` (31行) | LIBRARY_ALIGNMENT、init/map/unmap 声明 |
+| CFI 核心运行时 | `ldso/linux/cfi.c` | slowpath/slowpath_diag、shadow 创建/映射/解除 |
+| CFI 类型定义 | `ldso/linux/cfi.h` | LIBRARY_ALIGNMENT、init/map/unmap 声明 |
 | icall_item 结构 | `src/internal/dynlink.h` | PC 校验和 modifier 范围 |
 | Shadow 映射 | `ldso/linux/dynlink.c` (map_dso_to_cfi_shadow) | 加载/卸载时更新 shadow |
 | Modifier 解析 | `ldso/linux/dynlink.c` (PT_OHOS_CFI_MODIFIER) | 解析 ELF segment 填入 dso->modifier_begin/end |

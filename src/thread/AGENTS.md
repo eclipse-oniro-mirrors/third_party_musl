@@ -50,45 +50,21 @@ src/thread/
 
 ## 1. Build Commands
 
-### Building the Project
+> 以下命令均从 OpenHarmony 源码根目录执行，不能在仓库内独立 `./configure`/`make`。
+
+### Building
 ```bash
-# Configure for target architecture
-./configure --target=aarch64-linux-musl --prefix=/usr/local/musl
-
-# Build all components
-make
-
-# Clean build artifacts
-make clean
-make distclean
+# 构建整个 musl 部件（含 thread 模块）
+./build.sh --product-name rk3568 --build-target musl_all
 ```
 
-### Testing Commands
+### Testing
 ```bash
-# Build libc-test suite
-cd libc-test
-make -f Makefile config.mak
-make -f Makefile
-
-# Run specific threading tests
-./src/common/runtest.exe -w '' pthread_create
-./src/common/runtest.exe -w '' pthread_mutex_lock
-./src/common/runtest.exe -w '' pthread_cond_wait
-./src/common/runtest.exe -w '' pthread_rwlock
-
-# Run C11 threads tests
-./src/common/runtest.exe -w '' thrd_create
-./src/common/runtest.exe -w '' mtx_lock
-./src/common/runtest.exe -w '' cnd_wait
+# 构建并运行 libc-test（含 thread 相关用例）
+./build.sh --product-name rk3568 --build-target libctest
 ```
 
-### Building Single Object
-```bash
-# Rebuild specific thread object file
-make obj/src/thread/pthread_create.o
-make obj/src/thread/pthread_mutex_lock.o
-make obj/src/thread/pthread_cond_timedwait.o
-```
+单点功能验证：在 `libc-test/src/thread/` 下编写用例 → 在对应 `.gni` 注册测试目标 → 构建单个测试目标生成可执行二进制 → 推送设备执行 `./<test_name>`。
 
 ---
 

@@ -170,7 +170,8 @@ This directory contains **Linux-specific system call wrapper implementations** f
 |------|-------------|-------------|
 | `sysinfo.c` | `sysinfo()` | System information |
 | `statx.c` | `statx()` | Extended file status |
-| `uname.c` | `uname()` | System information (not in list, but exists) |
+
+> 注：`uname()` 不在本目录，其实现位于 `src/misc/uname.c`。
 
 ### 2.7 Network and IPC
 
