@@ -34,7 +34,7 @@ ldso/
 | `linux/cfi.c` | CFI 控制流完整性 | 🔴 shadow 散列冲突致合法调用被拒 |
 | `linux/dynlink_rand.c` | 加载顺序随机化 | 🟡 ASLR 补充 |
 | `linux/ns_config.c` | namespace 配置解析 | 🟡 INI 格式是稳定接口 |
-| `linux/ld_log.c` | 日志基础设施 | 🟢 调试用 |
+| `linux/ld_log.c` | 日志基础设施 | 🟡 改动日志宏/级别影响整个 ldso 日志输出与 DFX 可观测性 |
 
 ---
 

@@ -87,10 +87,11 @@ src/string/
 
 | 路径 | 职责 | 风险 |
 |---|---|---|
-| `strcmp.c`/`strlen.c`/`memcpy.c` 等标准函数 | POSIX/C 标准字符串与内存函数 | 🟢 高频修改，单点影响 |
+| `aarch64/memcpy.S`/`memset.S`、`arm/memcpy.S`/`__aeabi_*.s`、`x86_64/memcpy.s` 等 | 架构优化汇编——实际产物使用的实现（musl_template.gni 替换 C 版本） | 🔴 性能+正确性+ABI 全压在此，改动即影响全系统 |
+| `strcasestr.c`、`strncpy.c`（musl 版） | musl 原版——实际产物不编译，被 `third_party/openbsd/lib/libc/string/` 同名文件替换 | 🟢 musl 版回退/参考，改动不影响产物 |
+| `strcmp.c`/`strlen.c`/`memcpy.c` 等 `.c` 文件 | C 参考实现——关键函数被汇编替换，非关键函数仍用 C | 🟢 参考实现/回退，低频改动 |
 | `strlcpy.c`/`strlcat.c`/`explicit_bzero.c` | BSD 扩展安全函数 | 🟢 低风险 |
 | `wcs*.c`/`wmem*.c` | 宽字符/宽内存函数 | 🟢 低风险 |
-| `aarch64/`/`arm/`/`x86_64/`/`i386/` | 架构优化汇编实现 | 🟡 单架构改动不能破坏其他架构 |
 
 ---
 

@@ -84,7 +84,7 @@ src/linux/
 |---|---|---|
 | `clone.c`/`wait4.c`/`ptrace.c` | 进程管理 syscall | 🟡 进程生命周期敏感 |
 | `brk.c`/`mlock2.c`/`membarrier.c`/`memfd_create.c` | 内存管理 syscall | 🟡 内存语义敏感 |
-| `epoll.c`/`eventfd.c`/`signalfd.c`/`timerfd.c`/`inotify.c` | I/O 事件通知 | 🟢 标准 POSIX |
+| `epoll.c`/`eventfd.c`/`signalfd.c`/`timerfd.c`/`inotify.c` | I/O 事件通知 | 🟡 syscall wrapper，改动影响所有 I/O 事件进程，与 fd 追踪/fdsan 交互 |
 | `mount.c`/`pivot_root.c`/`chroot.c`/`swap.c` | 文件系统操作 | 🟡 特权操作 |
 | `cap.c`/`ioperm.c`/`iopl.c` | 权限/能力操作 | 🟡 x86 特权级敏感 |
 | `aarch64/`/`arm/`/`x86_64/`/`x32/`/`liteos_a/` | 架构/平台特定 | 🟡 单架构改动不破坏其他 |

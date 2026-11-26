@@ -91,12 +91,12 @@ src/network/
 
 | 路径 | 职责 | 风险 |
 |---|---|---|
-| `socket.c`/`bind.c`/`connect.c`/`listen.c`/`accept*.c` | Socket 核心 API | 🟢 标准 POSIX，单点影响 |
-| `send*.c`/`recv*.c` | 数据收发 | 🟢 低风险 |
+| `socket.c`/`bind.c`/`connect.c`/`listen.c`/`accept*.c` | Socket 核心 API | 🟡 syscall wrapper，改动影响所有网络进程 |
+| `send*.c`/`recv*.c` | 数据收发 | 🟡 syscall wrapper，改动影响所有网络 I/O |
 | `getaddrinfo.c`/`getnameinfo.c` | 现代 DNS 解析（线程安全） | 🟡 DNS 缓存/超时逻辑敏感 |
 | `gethostbyname*.c`/`getservby*.c` | 遗留 API（非线程安全） | 🟡 改动需兼容 _r 版本 |
 | `res_*.c`/`dn_*.c` | DNS resolver 底层 | 🟡 协议格式敏感 |
-| `inet_*.c`/`htonl.c`/`ntohs.c` | IP 地址转换/字节序 | 🟢 纯计算 |
+| `inet_*.c`/`htonl.c`/`ntohs.c` | IP 地址转换/字节序 | 🟡 公共 API，改动影响所有调用方 |
 | `lookup.h`/`lookup_*.c` | DNS lookup 基础设施 | 🟡 改动影响所有解析路径 |
 | `linux/`/`liteos_a/` | 平台特定实现 | 🟡 单平台改动不破坏其他 |
 

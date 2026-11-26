@@ -52,7 +52,7 @@ src/thread/
 | `pthread_mutex_*.c`/`pthread_cond_*.c`/`pthread_rwlock_*.c` | 同步原语 | 🔴 竞态/死锁风险 |
 | `pthread_barrier_*.c`/`pthread_spin_*.c` | 屏障/自旋锁 | 🟡 性能敏感 |
 | `sem_*.c` | 信号量 | 🟡 竞态风险 |
-| `cnd_*.c`/`mtx_*.c`/`thrd_*.c`/`tss_*.c` | C11 线程 API | 🟢 标准 C11 |
+| `cnd_*.c`/`mtx_*.c`/`thrd_*.c`/`tss_*.c` | C11 线程 API | 🟡 公共 API，改动影响所有 C11 线程调用方 |
 | `clone.c` | 线程创建（clone syscall） | 🔴 线程生命周期核心 |
 | `__lock.c`/`__wait.c`/`__timedwait.c` | 内部锁/等待原语 | 🔴 全仓同步基础 |
 | `__syscall_cp.c`/`synccall.c` | 取消点/syscall 同步调用 | 🟡 时序敏感 |

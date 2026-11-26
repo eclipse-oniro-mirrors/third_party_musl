@@ -96,8 +96,6 @@
 | `src/sigchain/` | `signal-hook.md` |
 | `src/syscall_hooks/` | `signal-hook.md` |
 | `arch/<name>/bits/` | `api-compatibility.md`（架构 bits 属 API 边界） |
-| `docs/interface/` | 逐符号接口手册（人类参考，查单符号签名/头文件/版本） |
-| `docs/status.md` | 符号变更日志（人类参考，查某版本加了/删了哪些符号） |
 
 ### 术语路由
 
