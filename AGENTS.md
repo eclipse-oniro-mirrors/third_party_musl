@@ -96,6 +96,8 @@
 | `src/sigchain/` | `signal-hook.md` |
 | `src/syscall_hooks/` | `signal-hook.md` |
 | `arch/<name>/bits/` | `api-compatibility.md`（架构 bits 属 API 边界） |
+| `docs/interface/` | 逐符号接口手册（人类参考，查单符号签名/头文件/版本） |
+| `docs/status.md` | 符号变更日志（人类参考，查某版本加了/删了哪些符号） |
 
 ### 术语路由
 
@@ -155,6 +157,7 @@
 - 修改 namespace 配置格式或 `ld-musl-namespace-*.ini` 解析逻辑
 - 新增或修改 malloc 分配器核心逻辑（非 bug fix）
 - 修改 CFI icall_item 结构定义
+- 修改 `docs/status.md` 中"导出接口无公共头文件"相关条目（涉及 ABI 约定）
 
 ### 架构不变量
 
@@ -213,7 +216,7 @@
 | 变更类型 | 最小验证 |
 |---|---|
 | 修改内部实现（非 API/ABI） | musl_all 编译 + 相关 libc-test 子项 |
-| 新增/删除/修改公共 API 或 `libc.map.txt` 符号 | musl_all + libctest + NDK 头文件/符号暴露检查 + XTS actsToolchainTest + actsThirdPartyMuslTest + 兼容性评估 |
+| 新增/删除/修改公共 API 或 `libc.map.txt` 符号 | musl_all + libctest + NDK 头文件/符号暴露检查 + 相关 XTS 兼容性测试（以 test/xts 实际套件为准）+ 兼容性评估 |
 | 修改动态链接器（ldso/dlstart/dynlink） | musl_all + libctest + 稳定性测试（启动/加载压力） |
 | 修改 malloc 分配器 | musl_all + libctest + 稳定性测试（内存泄漏/死锁）+ Benchmark |
 | 修改 fortify/gwp_asan/fdsan | musl_all + libctest + 安全场景测试 |

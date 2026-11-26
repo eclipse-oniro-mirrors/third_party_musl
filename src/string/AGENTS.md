@@ -85,6 +85,13 @@ src/string/
 └── i386/                   # x86-optimized assembly
 ```
 
+| 路径 | 职责 | 风险 |
+|---|---|---|
+| `strcmp.c`/`strlen.c`/`memcpy.c` 等标准函数 | POSIX/C 标准字符串与内存函数 | 🟢 高频修改，单点影响 |
+| `strlcpy.c`/`strlcat.c`/`explicit_bzero.c` | BSD 扩展安全函数 | 🟢 低风险 |
+| `wcs*.c`/`wmem*.c` | 宽字符/宽内存函数 | 🟢 低风险 |
+| `aarch64/`/`arm/`/`x86_64/`/`i386/` | 架构优化汇编实现 | 🟡 单架构改动不能破坏其他架构 |
+
 ---
 
 ## 1. Build Commands
@@ -103,7 +110,7 @@ src/string/
 ./build.sh --product-name rk3568 --build-target libctest
 ```
 
-单点功能验证：在 `libc-test/src/string/` 下编写用例 → 在对应 `.gni` 注册测试目标 → 构建单个测试目标生成可执行二进制 → 推送设备执行 `./<test_name>`。
+单点功能验证：在 `libc-test/src/functionalext/supplement/string/` 下编写用例 → 在对应 `.gni` 注册测试目标 → 构建单个测试目标生成可执行二进制 → 推送设备执行 `./<test_name>`。
 
 ---
 

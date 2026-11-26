@@ -89,6 +89,17 @@ src/network/
 └── liteos_a/              # LiteOS-specific implementations
 ```
 
+| 路径 | 职责 | 风险 |
+|---|---|---|
+| `socket.c`/`bind.c`/`connect.c`/`listen.c`/`accept*.c` | Socket 核心 API | 🟢 标准 POSIX，单点影响 |
+| `send*.c`/`recv*.c` | 数据收发 | 🟢 低风险 |
+| `getaddrinfo.c`/`getnameinfo.c` | 现代 DNS 解析（线程安全） | 🟡 DNS 缓存/超时逻辑敏感 |
+| `gethostbyname*.c`/`getservby*.c` | 遗留 API（非线程安全） | 🟡 改动需兼容 _r 版本 |
+| `res_*.c`/`dn_*.c` | DNS resolver 底层 | 🟡 协议格式敏感 |
+| `inet_*.c`/`htonl.c`/`ntohs.c` | IP 地址转换/字节序 | 🟢 纯计算 |
+| `lookup.h`/`lookup_*.c` | DNS lookup 基础设施 | 🟡 改动影响所有解析路径 |
+| `linux/`/`liteos_a/` | 平台特定实现 | 🟡 单平台改动不破坏其他 |
+
 ---
 
 ## 1. Build Commands
@@ -107,7 +118,7 @@ src/network/
 ./build.sh --product-name rk3568 --build-target libctest
 ```
 
-单点功能验证：在 `libc-test/src/network/` 下编写用例 → 在对应 `.gni` 注册测试目标 → 构建单个测试目标生成可执行二进制 → 推送设备执行 `./<test_name>`。
+单点功能验证：在 `libc-test/src/functionalext/supplement/network/` 下编写用例 → 在对应 `.gni` 注册测试目标 → 构建单个测试目标生成可执行二进制 → 推送设备执行 `./<test_name>`。
 
 ---
 

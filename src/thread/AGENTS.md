@@ -46,6 +46,18 @@ src/thread/
 └── sh/                     # SuperH-specific assembly
 ```
 
+| 路径 | 职责 | 风险 |
+|---|---|---|
+| `pthread_*.c` | POSIX 线程 API | 🟡 线程安全敏感 |
+| `pthread_mutex_*.c`/`pthread_cond_*.c`/`pthread_rwlock_*.c` | 同步原语 | 🔴 竞态/死锁风险 |
+| `pthread_barrier_*.c`/`pthread_spin_*.c` | 屏障/自旋锁 | 🟡 性能敏感 |
+| `sem_*.c` | 信号量 | 🟡 竞态风险 |
+| `cnd_*.c`/`mtx_*.c`/`thrd_*.c`/`tss_*.c` | C11 线程 API | 🟢 标准 C11 |
+| `clone.c` | 线程创建（clone syscall） | 🔴 线程生命周期核心 |
+| `__lock.c`/`__wait.c`/`__timedwait.c` | 内部锁/等待原语 | 🔴 全仓同步基础 |
+| `__syscall_cp.c`/`synccall.c` | 取消点/syscall 同步调用 | 🟡 时序敏感 |
+| `aarch64/`/`arm/`/`x86_64/` 等 | 架构特定汇编 | 🟡 单架构改动不破坏其他 |
+
 ---
 
 ## 1. Build Commands
@@ -64,7 +76,7 @@ src/thread/
 ./build.sh --product-name rk3568 --build-target libctest
 ```
 
-单点功能验证：在 `libc-test/src/thread/` 下编写用例 → 在对应 `.gni` 注册测试目标 → 构建单个测试目标生成可执行二进制 → 推送设备执行 `./<test_name>`。
+单点功能验证：在 `libc-test/src/functionalext/supplement/thread/` 下编写用例 → 在对应 `.gni` 注册测试目标 → 构建单个测试目标生成可执行二进制 → 推送设备执行 `./<test_name>`。
 
 ---
 
