@@ -286,6 +286,145 @@ public final class StringFuncsTest {
         return -1;
     }
 
+    private static void testMemrchr() {
+        byte[] a = {1, 2, 3, 2, 1};
+        Assert.assertEquals(3, StringFuncs.memrchr(a, 2, 5), "memrchr last 2");
+        Assert.assertEquals(4, StringFuncs.memrchr(a, 1, 5), "memrchr last 1");
+        Assert.assertEquals(0, StringFuncs.memrchr(a, 1, 1), "memrchr range only first");
+        Assert.assertEquals(-1, StringFuncs.memrchr(a, 1, 0), "memrchr n=0");
+        Assert.assertEquals(-1, StringFuncs.memrchr(a, 9, 5), "memrchr absent");
+        // 无符号字节：0xFF 与 -1 视为同一字节
+        Assert.assertEquals(1, StringFuncs.memrchr(new byte[] {0, (byte) 0xFF, 0}, -1, 3),
+                "memrchr unsigned byte");
+        Assert.assertEquals(1, StringFuncs.memrchr(new byte[] {5, 5, 5}, 5, 2), "memrchr bounded n");
+    }
+
+    private static void testRawmemchr() {
+        byte[] a = {1, 2, 3, 2, 1};
+        Assert.assertEquals(0, StringFuncs.rawmemchr(a, 1), "rawmemchr first");
+        Assert.assertEquals(1, StringFuncs.rawmemchr(a, 2), "rawmemchr 2");
+        Assert.assertEquals(2, StringFuncs.rawmemchr(a, 3), "rawmemchr 3");
+        Assert.assertEquals(-1, StringFuncs.rawmemchr(a, 9), "rawmemchr absent");
+        Assert.assertEquals(-1, StringFuncs.rawmemchr(new byte[0], 1), "rawmemchr empty");
+        Assert.assertEquals(1, StringFuncs.rawmemchr(new byte[] {0, (byte) 0xFF}, 255),
+                "rawmemchr unsigned byte");
+    }
+
+    private static void testStrCasestr() {
+        Assert.assertEquals(6, StringFuncs.strcasestr("Hello World", "world"), "strcasestr mixed case");
+        Assert.assertEquals(0, StringFuncs.strcasestr("Hello", "HELLO"), "strcasestr all upper");
+        Assert.assertEquals(2, StringFuncs.strcasestr("abcabc", "CA"), "strcasestr repeat");
+        Assert.assertEquals(0, StringFuncs.strcasestr("abc", ""), "strcasestr empty needle");
+        Assert.assertEquals(-1, StringFuncs.strcasestr("abc", "x"), "strcasestr absent");
+        Assert.assertEquals(0, StringFuncs.strcasestr("", ""), "strcasestr both empty");
+        Assert.assertEquals(-1, StringFuncs.strcasestr("", "a"), "strcasestr empty haystack");
+    }
+
+    private static void testStrCasestrRandom() {
+        java.util.Random rnd = new java.util.Random(20261120);
+        for (int t = 0; t < 500; t++) {
+            int hl = rnd.nextInt(30);
+            StringBuilder h = new StringBuilder();
+            for (int i = 0; i < hl; i++) {
+                char c = (char) ('a' + rnd.nextInt(26));
+                h.append(rnd.nextBoolean() ? Character.toUpperCase(c) : c);
+            }
+            int nl = rnd.nextInt(6);
+            StringBuilder n = new StringBuilder();
+            for (int i = 0; i < nl; i++) {
+                n.append((char) ('a' + rnd.nextInt(26)));
+            }
+            String hs = h.toString();
+            String ns = n.toString();
+            int expected = hs.toLowerCase().indexOf(ns);
+            int actual = StringFuncs.strcasestr(hs, ns);
+            Assert.assertEquals(expected, actual, "strcasestr random");
+        }
+    }
+
+    private static void testStrverscmp() {
+        Assert.assertEquals(0, StringFuncs.strverscmp("foo", "foo"), "strverscmp equal");
+        Assert.assertTrue(StringFuncs.strverscmp("foo.1", "foo.9") < 0, "strverscmp foo.1 < foo.9");
+        Assert.assertTrue(StringFuncs.strverscmp("foo.9", "foo.1") > 0, "strverscmp foo.9 > foo.1");
+        Assert.assertTrue(StringFuncs.strverscmp("file10", "file2") > 0, "strverscmp file10 > file2");
+        Assert.assertTrue(StringFuncs.strverscmp("file2", "file10") < 0, "strverscmp file2 < file10");
+        Assert.assertTrue(StringFuncs.strverscmp("abc", "abd") < 0, "strverscmp plain");
+        Assert.assertTrue(StringFuncs.strverscmp("file01", "file02") < 0, "strverscmp leading zero");
+        Assert.assertTrue(StringFuncs.strverscmp("a10b", "a9b") > 0, "strverscmp mid digit run");
+    }
+
+    private static void testStpcpy() {
+        char[] buf = new char[10];
+        Assert.assertEquals(3, StringFuncs.stpcpy(buf, "abc"), "stpcpy return len");
+        Assert.assertEquals('a', buf[0], "stpcpy buf[0]");
+        Assert.assertEquals('c', buf[2], "stpcpy buf[2]");
+
+        Assert.assertEquals(3, StringFuncs.stpncpy(buf, "abcde", 3), "stpncpy truncate return");
+        Assert.assertEquals('c', buf[2], "stpncpy truncate buf[2]");
+
+        Assert.assertEquals(2, StringFuncs.stpncpy(buf, "ab", 5), "stpncpy pad return");
+        Assert.assertEquals('a', buf[0], "stpncpy pad buf[0]");
+        Assert.assertEquals(0, buf[2], "stpncpy pad buf[2] zero");
+        Assert.assertEquals(0, buf[4], "stpncpy pad buf[4] zero");
+
+        Assert.assertEquals(5, StringFuncs.stpncpy(buf, "abcde", 5), "stpncpy exact n");
+        Assert.assertEquals(0, StringFuncs.stpncpy(buf, "abc", 0), "stpncpy n=0");
+    }
+
+    private static void testMemccpy() {
+        byte[] dst = new byte[8];
+        Assert.assertEquals(3, StringFuncs.memccpy(dst, new byte[] {1, 2, 3, 4}, 3, 8), "memccpy found");
+        Assert.assertEquals(3, dst[2], "memccpy dst[2]");
+        Assert.assertEquals(0, dst[3], "memccpy dst[3] untouched");
+        Assert.assertEquals(-1, StringFuncs.memccpy(dst, new byte[] {1, 2}, 9, 2), "memccpy not found");
+        Assert.assertEquals(1, dst[0], "memccpy copied 1");
+        Assert.assertEquals(2, dst[1], "memccpy copied 2");
+        Assert.assertEquals(-1, StringFuncs.memccpy(dst, new byte[] {1, 2}, 3, 0), "memccpy n=0");
+        Assert.assertEquals(1, StringFuncs.memccpy(dst, new byte[] {7, 8}, 7, 2), "memccpy c at first");
+    }
+
+    private static void testMemccpyRandom() {
+        java.util.Random rnd = new java.util.Random(20261124);
+        for (int t = 0; t < 300; t++) {
+            int n = rnd.nextInt(16);
+            byte[] src = new byte[n];
+            rnd.nextBytes(src);
+            int c = rnd.nextInt(256);
+            byte[] dst = new byte[n];
+            int expected = -1;
+            for (int i = 0; i < n; i++) {
+                dst[i] = src[i];
+                if ((src[i] & 0xFF) == c) {
+                    expected = i + 1;
+                    break;
+                }
+            }
+            byte[] check = new byte[n];
+            int actual = StringFuncs.memccpy(check, src, c, n);
+            Assert.assertEquals(expected, actual, "memccpy random");
+            Assert.assertTrue(java.util.Arrays.equals(check, dst), "memccpy random content");
+        }
+    }
+
+    private static void testStrcpyCat() {
+        char[] dst = new char[10];
+        Assert.assertEquals(3, StringFuncs.strcpy(dst, "abc"), "strcpy return");
+        Assert.assertEquals('a', dst[0], "strcpy dst[0]");
+        Assert.assertEquals(0, dst[3], "strcpy terminator");
+
+        Assert.assertEquals(3, StringFuncs.strncpy(dst, "abcde", 3), "strncpy truncate");
+        Assert.assertEquals(2, StringFuncs.strncpy(dst, "ab", 5), "strncpy pad return");
+        Assert.assertEquals(0, dst[2], "strncpy pad zero");
+
+        Assert.assertEquals(4, StringFuncs.strcat(dst, "xy"), "strcat return");
+        Assert.assertEquals('x', dst[2], "strcat dst[2]");
+        Assert.assertEquals(0, dst[4], "strcat terminator");
+
+        Assert.assertEquals(6, StringFuncs.strncat(dst, "zzz", 2), "strncat return");
+        Assert.assertEquals('z', dst[4], "strncat dst[4]");
+        Assert.assertEquals(0, dst[6], "strncat terminator");
+    }
+
     public static int run() {
         failures = 0;
         System.out.println("== StringFuncsTest ==");
@@ -307,7 +446,16 @@ public final class StringFuncsTest {
         check(StringFuncsTest::testMemcpy);
         check(StringFuncsTest::testMemmove);
         check(StringFuncsTest::testMemset);
+        check(StringFuncsTest::testMemrchr);
+        check(StringFuncsTest::testRawmemchr);
         check(StringFuncsTest::testMemmem);
+        check(StringFuncsTest::testStrCasestr);
+        check(StringFuncsTest::testStrCasestrRandom);
+        check(StringFuncsTest::testStrverscmp);
+        check(StringFuncsTest::testStpcpy);
+        check(StringFuncsTest::testMemccpy);
+        check(StringFuncsTest::testMemccpyRandom);
+        check(StringFuncsTest::testStrcpyCat);
         System.out.println("  " + (failures == 0 ? "PASS" : failures + " FAILURE(S)"));
         return failures;
     }

@@ -373,6 +373,43 @@ public final class StringFuncs {
     }
 
     // ------------------------------------------------------------------
+    // GNU 扩展查找：memrchr / rawmemchr
+    // ------------------------------------------------------------------
+
+    /**
+     * {@code void *memrchr(const void *src, int c, size_t n)}（GNU 扩展）：在字节数组
+     * 前 {@code n} 字节中从后向前查找 {@code (unsigned char)c}，返回最后一次出现的下标；
+     * 未找到（C 返回 NULL）返回 -1。
+     *
+     * @param src 源字节数组
+     * @param c 待查找字节（仅低 8 位有效）
+     * @param n 查找的字节数（需不超过数组长度）
+     * @return 最后一次出现的下标，未找到返回 -1
+     */
+    public static int memrchr(byte[] src, int c, int n) {
+        int target = c & 0xFF;
+        for (int i = n - 1; i >= 0; i--) {
+            if ((src[i] & 0xFF) == target) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * {@code void *rawmemchr(const void *src, int c)}（GNU 扩展）：在字节数组中查找
+     * {@code (unsigned char)c} 首次出现的下标。C 中要求字符必然存在（未找到为未定义
+     * 行为），Java 版在未找到时返回 -1。
+     *
+     * @param src 源字节数组
+     * @param c 待查找字节（仅低 8 位有效）
+     * @return 首次出现的下标，未找到返回 -1
+     */
+    public static int rawmemchr(byte[] src, int c) {
+        return memchr(src, c, src.length);
+    }
+
+    // ------------------------------------------------------------------
     // memmem（GNU 扩展，Two-Way 算法）
     // ------------------------------------------------------------------
 
@@ -586,5 +623,233 @@ public final class StringFuncs {
             }
         }
         return true;
+    }
+
+    // ------------------------------------------------------------------
+    // 其他 GNU 扩展：strcasestr / strverscmp / stpcpy / stpncpy
+    // ------------------------------------------------------------------
+
+    /**
+     * {@code char *strcasestr(const char *h, const char *n)}（GNU 扩展）：忽略 ASCII
+     * 大小写地在 {@code h} 中查找子串 {@code n} 的首次出现，返回下标；空 {@code n}
+     * 返回 0；未找到（NULL）返回 -1。移植 musl：在每个位置调用
+     * {@code strncasecmp(h+i, n, len(n))}。
+     *
+     * @param h 主串
+     * @param n 子串
+     * @return 首次出现下标，未找到返回 -1
+     */
+    public static int strcasestr(String h, String n) {
+        int l = n.length();
+        for (int i = 0; i + l <= h.length(); i++) {
+            if (strncasecmp(h.substring(i, i + l), n, l) == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * {@code int strverscmp(const char *l, const char *r)}（GNU 扩展）：自然顺序版本
+     * 比较（数字段按数值而非字典序）。移植 musl {@code strverscmp}：先找最长公共前缀
+     * 并跟踪其中最后一串数字是否全零；若两串在非零数字串处首次不同，则数字串更长者
+     * 更大；若公共数字段全零，则数字顺序小于非数字。
+     *
+     * @param l0 左操作数
+     * @param r0 右操作数
+     * @return 负 / 0 / 正
+     */
+    public static int strverscmp(String l0, String r0) {
+        int i = 0;
+        int dp = 0;
+        boolean z = true;
+        while (true) {
+            int a = i < l0.length() ? l0.charAt(i) : 0;
+            int b = i < r0.length() ? r0.charAt(i) : 0;
+            if (a != b) {
+                break;
+            }
+            if (a == 0) {
+                return 0;
+            }
+            if (!CtypeFuncs.isdigit(a)) {
+                dp = i + 1;
+                z = true;
+            } else if (a != '0') {
+                z = false;
+            }
+            i++;
+        }
+        int lc = i < l0.length() ? l0.charAt(i) : 0;
+        int rc = i < r0.length() ? r0.charAt(i) : 0;
+        int ldc = dp < l0.length() ? l0.charAt(dp) : 0;
+        int rdc = dp < r0.length() ? r0.charAt(dp) : 0;
+        if (ldc >= '1' && ldc <= '9' && rdc >= '1' && rdc <= '9') {
+            int j = i;
+            while (j < l0.length() && CtypeFuncs.isdigit(l0.charAt(j))) {
+                if (j >= r0.length() || !CtypeFuncs.isdigit(r0.charAt(j))) {
+                    return 1;
+                }
+                j++;
+            }
+            if (j < r0.length() && CtypeFuncs.isdigit(r0.charAt(j))) {
+                return -1;
+            }
+        } else if (z && dp < i && (CtypeFuncs.isdigit(lc) || CtypeFuncs.isdigit(rc))) {
+            return (lc - '0') - (rc - '0');
+        }
+        return lc - rc;
+    }
+
+    /**
+     * {@code char *stpcpy(char *dst, const char *src)}：将 {@code src} 复制到字符数组
+     * {@code dst}（C 中连同结尾 NUL），返回 C 中指向结尾 NUL 的指针；Java 版返回已复制
+     * 长度 {@code src.length()}。调用方需保证 {@code dst} 足够长。
+     *
+     * @param dst 目标字符数组
+     * @param src 源字符串
+     * @return 复制的字符数（C 的结尾指针下标）
+     */
+    public static int stpcpy(char[] dst, String src) {
+        int n = src.length();
+        for (int i = 0; i < n; i++) {
+            dst[i] = src.charAt(i);
+        }
+        return n;
+    }
+
+    /**
+     * {@code char *stpncpy(char *dst, const char *src, size_t n)}：至多复制 {@code n}
+     * 个字符；{@code src} 不足 {@code n} 时以 {@code '\0'}（char 0）填充剩余位，与 C
+     * 一致。返回 C 中指向首个写入的 NUL 的指针；Java 版返回
+     * {@code min(src.length(), n)}。
+     *
+     * @param dst 目标字符数组
+     * @param src 源字符串
+     * @param n 最多复制的字符数（需不超过 {@code dst} 长度）
+     * @return 已写入的字符数（{@code min(src.length(), n)}）
+     */
+    public static int stpncpy(char[] dst, String src, int n) {
+        int copy = Math.min(src.length(), n);
+        for (int i = 0; i < copy; i++) {
+            dst[i] = src.charAt(i);
+        }
+        for (int i = copy; i < n; i++) {
+            dst[i] = 0;
+        }
+        return copy;
+    }
+
+    /**
+     * {@code void *memccpy(void *dest, const void *src, int c, size_t n)}：从
+     * {@code src} 复制到 {@code dest}，直到复制满 {@code n} 字节或复制到
+     * {@code (unsigned char)c}（含该字节）为止。C 返回目标中 {@code c} 之后的字节指针
+     * （即下标 {@code i + 1}）；未找到（NULL）返回 -1。移植 musl {@code memccpy}。
+     *
+     * @param dst 目标字节数组
+     * @param src 源字节数组
+     * @param c 终止字节（仅低 8 位有效）
+     * @param n 最多复制的字节数（需不超过数组长度）
+     * @return 终止字节之后的下标，未找到返回 -1
+     */
+    public static int memccpy(byte[] dst, byte[] src, int c, int n) {
+        int target = c & 0xFF;
+        for (int i = 0; i < n; i++) {
+            dst[i] = src[i];
+            if ((src[i] & 0xFF) == target) {
+                return i + 1;
+            }
+        }
+        return -1;
+    }
+
+    // ------------------------------------------------------------------
+    // 字符串复制 / 拼接（char[] 缓冲）：strcpy / strncpy / strcat / strncat
+    // ------------------------------------------------------------------
+
+    /**
+     * {@code char *strcpy(char *dst, const char *src)}：将 {@code src} 复制到
+     * {@code dst}（C 中连同结尾 NUL），返回 C 中指向 {@code dst} 的指针；Java 版返回
+     * 已复制长度 {@code src.length()}。调用方需保证 {@code dst} 足够长。
+     *
+     * @param dst 目标字符数组
+     * @param src 源字符串
+     * @return 复制的字符数（C 的起始指针映射为结尾下标）
+     */
+    public static int strcpy(char[] dst, String src) {
+        int n = src.length();
+        for (int i = 0; i < n; i++) {
+            dst[i] = src.charAt(i);
+        }
+        dst[n] = 0;
+        return n;
+    }
+
+    /**
+     * {@code char *strncpy(char *dst, const char *src, size_t n)}：至多复制 {@code n}
+     * 个字符；{@code src} 不足 {@code n} 时以 0 填充，与 C 一致。Java 版返回
+     * {@code min(src.length(), n)}。
+     *
+     * @param dst 目标字符数组
+     * @param src 源字符串
+     * @param n 最多复制的字符数（需不超过 {@code dst} 长度）
+     * @return 已写入的字符数
+     */
+    public static int strncpy(char[] dst, String src, int n) {
+        int copy = Math.min(src.length(), n);
+        for (int i = 0; i < copy; i++) {
+            dst[i] = src.charAt(i);
+        }
+        for (int i = copy; i < n; i++) {
+            dst[i] = 0;
+        }
+        return copy;
+    }
+
+    /**
+     * {@code char *strcat(char *dst, const char *src)}：将 {@code src} 追加到
+     * {@code dst} 中首个 0 字符之后（C 中连同结尾 NUL），返回 C 中指向 {@code dst} 的
+     * 指针；Java 版返回追加后的总长度。
+     *
+     * @param dst 目标字符数组（含 0 结尾的内容）
+     * @param src 追加的字符串
+     * @return 追加后的总字符数
+     */
+    public static int strcat(char[] dst, String src) {
+        int k = firstZero(dst);
+        for (int i = 0; i < src.length(); i++) {
+            dst[k + i] = src.charAt(i);
+        }
+        dst[k + src.length()] = 0;
+        return k + src.length();
+    }
+
+    /**
+     * {@code char *strncat(char *dst, const char *src, size_t n)}：将 {@code src} 至多
+     * {@code n} 个字符追加到 {@code dst}，并始终写入结尾 0 字符。Java 版返回追加后的
+     * 总长度。
+     *
+     * @param dst 目标字符数组（含 0 结尾的内容）
+     * @param src 追加的字符串
+     * @param n 最多追加的字符数
+     * @return 追加后的总字符数
+     */
+    public static int strncat(char[] dst, String src, int n) {
+        int k = firstZero(dst);
+        int copy = Math.min(src.length(), n);
+        for (int i = 0; i < copy; i++) {
+            dst[k + i] = src.charAt(i);
+        }
+        dst[k + copy] = 0;
+        return k + copy;
+    }
+
+    private static int firstZero(char[] a) {
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] == 0) {
+                return i;
+            }
+        }
+        return a.length;
     }
 }

@@ -16,9 +16,13 @@
 package ohos.musl;
 
 import ohos.musl.ctype.CtypeFuncs;
+import ohos.musl.inttypes.InttypesFuncs;
 import ohos.musl.math.MathFuncs;
+import ohos.musl.misc.MiscFuncs;
 import ohos.musl.stdlib.StdlibFuncs;
 import ohos.musl.string.StringFuncs;
+import ohos.musl.wchar.WcharFuncs;
+import ohos.musl.wctype.WctypeFuncs;
 
 /**
  * 演示 30 个 C 接口的 Java 版本（节选）。独立于现有编译流程：
@@ -53,12 +57,43 @@ public final class MuslDemo {
         System.out.println("abs(-42)                  = " + StdlibFuncs.abs(-42));
         System.out.println("labs(-42L)                = " + StdlibFuncs.labs(-42L));
         System.out.println("atoi(\"  -42abc\")         = " + StdlibFuncs.atoi("  -42abc"));
+        System.out.println("div(5,2)                  = quot " + StdlibFuncs.div(5, 2).quot
+                + ", rem " + StdlibFuncs.div(5, 2).rem);
+        System.out.println("strtoul(\"0x1A\",0)        = " + StdlibFuncs.strtoul("0x1A", 0));
+        System.out.println("bsearch(\"banana\",[...])  = " + StdlibFuncs.bsearch("banana",
+                new String[] {"apple", "banana", "cherry"}, java.util.Comparator.naturalOrder()));
 
         // math.h
         System.out.println("sqrt(2.0)                = " + MathFuncs.sqrt(2.0));
         System.out.println("pow(2.0,10.0)            = " + MathFuncs.pow(2.0, 10.0));
         System.out.println("floor(-3.7)              = " + MathFuncs.floor(-3.7));
         System.out.println("fabs(-3.5)               = " + MathFuncs.fabs(-3.5));
+        System.out.println("lround(-2.5)             = " + MathFuncs.lround(-2.5));
+        System.out.println("frexp(8.0)               = m " + MathFuncs.frexp(8.0).mantissa
+                + ", e " + MathFuncs.frexp(8.0).exp);
+        System.out.println("signbit(-0.0)            = " + MathFuncs.signbit(-0.0));
+
+        // wchar.h（UTF-16 码元）
+        System.out.println("wcslen(\"hello\")          = " + WcharFuncs.wcslen("hello"));
+        System.out.println("wcschr(\"hello\",'l')      = " + WcharFuncs.wcschr("hello", 'l'));
+
+        // string.h GNU 扩展
+        System.out.println("strverscmp(\"file10\",\"file2\") = "
+                + StringFuncs.strverscmp("file10", "file2"));
+
+        // strings.h / inttypes.h
+        System.out.println("ffsl(0x10L)                = " + MiscFuncs.ffsl(0x10L));
+        System.out.println("imaxdiv(-5L,2)             = quot " + InttypesFuncs.imaxdiv(-5L, 2).quot
+                + ", rem " + InttypesFuncs.imaxdiv(-5L, 2).rem);
+
+        // math.h 特殊函数 / 分类
+        System.out.println("erf(1.0)                   = " + MathFuncs.erf(1.0));
+        System.out.println("tgamma(5.0)                = " + MathFuncs.tgamma(5.0));
+        System.out.println("fpclassify(-0.0)           = " + MathFuncs.fpclassify(-0.0));
+
+        // wctype.h
+        System.out.println("iswctype('A', wctype(\"upper\")) = "
+                + WctypeFuncs.iswctype('A', WctypeFuncs.wctype("upper")));
 
         // ctype.h
         System.out.println("isdigit('7')             = " + CtypeFuncs.isdigit('7'));
