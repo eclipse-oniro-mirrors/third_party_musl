@@ -1,28 +1,18 @@
-# 信号链与钩子知识
+# 用户态钩子与系统调用钩子知识
 
-本文记录信号链（sigchain）、用户态钩子（hook/RESTRACE）和系统调用钩子（syscall_hooks）的框架设计、专有名词和修改约束。
-三个子系统形成从用户态到内核的三层拦截栈。
+本文记录用户态钩子（hook/RESTRACE）和系统调用钩子（syscall_hooks）的框架设计、专有名词和修改约束。
+两个子系统形成从 libc 函数调用层到内核边界的拦截栈，全部为 OH 新增，上游 musl 无。
 
 ## 设计目的
 
-OpenHarmony 需要在标准 C 库行为之上叠加系统级监控和调试能力，但不能修改应用代码。三层拦截各司其职：
+OpenHarmony 需要在标准 C 库行为之上叠加系统级监控和调试能力，但不能修改应用代码。两层拦截各司其职：
 
-- **信号链**：确保 OH 系统信号处理器（crash 上报、内存泄漏检测、watchdog）在应用注册的 handler 之前执行，且应用无法绕过
 - **用户态钩子（hook/RESTRACE）**：通过可插拔的 dispatch table，在 malloc/free/mmap/socket 等高频函数调用点注入监控逻辑（内存追踪、fd 泄漏检测、Hiprofiler 资源追踪）
 - **系统调用钩子**：在 svc 指令边界拦截系统调用，用于全系统级别的低层拦截
 
-三层从低到高：syscall_hooks（内核边界）→ sigchain（信号层）→ hook（libc 函数调用层）。
-
-全部为 OH 新增，上游 musl 无。
+两层从低到高：syscall_hooks（内核边界）→ hook（libc 函数调用层）。
 
 ## 框架设计
-
-### sigchain：信号处理器链
-
-- 通过 `add_special_signal_handler()` 注册 OH 特殊 handler，存储在 `sc_signal_chain` 数组（每信号最多 4 个）
-- 内核级 handler 是单一的 `signal_chain_handler` 多路复用器：先执行特殊 handler，再执行用户 handler
-- `intercept_pthread_sigmask()` 阻止应用屏蔽 sigchain 管理的信号
-- `sigaction(SIG_DFL)` 不会移除链：通过 `SYS_rt_tgsigqueueinfo` 重新发起
 
 ### hook：可插拔 dispatch table
 
@@ -41,9 +31,6 @@ OpenHarmony 需要在标准 C 库行为之上叠加系统级监控和调试能�
 
 | 名词 | 定义 | 层级 |
 |---|---|---|
-| **sigchain** | 信号处理器链，OH 特殊 handler + 用户 handler 的优先级多路复用 | 信号层 |
-| **special signal handler** | OH 系统级信号处理器（crash/leak/watchdog），优先于用户 handler 执行 | 信号层 |
-| **signal_chain_handler** | 内核级单一多路复用器，遍历执行特殊 handler + 用户 handler | 信号层 |
 | **RESTRACE** | 资源追踪钩子机制，在 malloc/socket 等分配点注入 Hiprofiler 回调 | 函数调用层 |
 | **MallocDispatchType** | 可插拔分配器 dispatch table，函数指针集合（malloc/free/calloc/realloc/mmap 等） | 函数调用层 |
 | **HOOK_ENABLE** | 编译宏，开启用户态 hook 机制 | 函数调用层 |
@@ -56,7 +43,6 @@ OpenHarmony 需要在标准 C 库行为之上叠加系统级监控和调试能�
 
 | 机制 | 位置 | 说明 |
 |---|---|---|
-| 信号链核心 | `src/sigchain/linux/sigchain.c` | 处理器注册/多路复用/拦截 sigmask |
 | hook 初始化 | `src/hook/linux/musl_preinit.c` | dispatch table 初始化、SO hook 加载 |
 | malloc hook 调度 | `src/hook/linux/malloc_common.c` | malloc/free 等函数的 dispatch 分发 |
 | 资源追踪 | `src/hook/linux/memory_trace.c` | memtrace/restrace 回调注入 |
@@ -68,10 +54,6 @@ OpenHarmony 需要在标准 C 库行为之上叠加系统级监控和调试能�
 
 ## 约束
 
-### sigchain
-- **信号 35（freeze/DFX）和 38（watchdog/debug）不可被阻塞或移除**
-- **sigchain 必须在 sigaction(SIG_DFL) 后仍存活**，通过重新发起机制保证
-- **pthread_sigmask 在 handler 内部被拦截**，防止死锁
 ### hook
 - **dispatch table 为 NULL 时不能有额外开销**，非 hook 进程不受影响
 - **三级标志检查必须是原子的**，防止竞态条件

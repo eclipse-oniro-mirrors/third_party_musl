@@ -1,6 +1,6 @@
 # musl libc (OpenHarmony) Agent 指引
 
-> **维护声明（MUST）**：使用 agent 修改代码时，新增源文件、新增/删除公共 API、调整 `libc.map.txt` 符号、新增目录或架构边界，必须同步更新本文件与 `docs/knowledge/` 对应篇目。行数/符号数等易变数值不要写死在文档中。
+> **维护声明（MUST）**：使用 agent 修改代码时，新增源文件、新增/删除公共 API、调整 `libc.map.txt` 符号、新增目录或架构边界，必须同步更新本文件与 `docs/knowledge/` 对应篇目。只记录方案和思路，不记录具体的代码实现行号和符号数量。
 
 ## 1. 项目定位
 
@@ -75,7 +75,8 @@
 | 改 namespace 隔离（dlns/permitted_paths/allowed_libs） | `docs/knowledge/namespace.md` |
 | 改 malloc 分配器（mallocng/jemalloc/size class） | `docs/knowledge/malloc.md` |
 | 改 fortify/_chk/fdsan/gwp_asan | `docs/knowledge/memory-safety.md` |
-| 改信号链/hook/syscall_hooks | `docs/knowledge/signal-hook.md` |
+| 改信号链（sigchain） | `docs/knowledge/signal-chain.md` |
+| 改用户态钩子（hook/RESTRACE）或系统调用钩子（syscall_hooks） | `docs/knowledge/hook.md` |
 | 改 CFI（icall_item/shadow/PAC） | `docs/knowledge/cfi.md` |
 
 ### 路径路由
@@ -92,9 +93,9 @@
 | `src/fortify/` | `memory-safety.md` |
 | `src/gwp_asan/` | `memory-safety.md` |
 | `src/fdsan/` | `memory-safety.md` |
-| `src/hook/` | `signal-hook.md` |
-| `src/sigchain/` | `signal-hook.md` |
-| `src/syscall_hooks/` | `signal-hook.md` |
+| `src/hook/` | `hook.md` |
+| `src/sigchain/` | `signal-chain.md` |
+| `src/syscall_hooks/` | `hook.md` |
 | `arch/<name>/bits/` | `api-compatibility.md`（架构 bits 属 API 边界） |
 
 ### 术语路由
@@ -107,7 +108,8 @@
 | namespace / dlns / dlopen_ns / separated / permitted_paths / allowed_libs / inherit / ns_inherit / Dl_namespace / ns_configor / section.dir.map | `docs/knowledge/namespace.md` |
 | malloc / mallocng / oldmalloc / jemalloc / size class / group / meta / meta_area / avail_mask / MMAP_THRESHOLD / MALLOC_FREELIST_HARDENED / MuslFunc / libnative_hook | `docs/knowledge/malloc.md` |
 | fortify / _chk / 缓冲区溢出 / GWP-ASan / fdsan / close_tag / FdTable / __fortify_error | `docs/knowledge/memory-safety.md` |
-| sigchain / 信号链 / signal_chain_handler / RESTRACE / MallocDispatchType / memtrace / syscall_hooks / svc0_entry / HOOK_ENABLE / FDTRACK | `docs/knowledge/signal-hook.md` |
+| sigchain / 信号链 / signal_chain_handler | `docs/knowledge/signal-chain.md` |
+| RESTRACE / MallocDispatchType / memtrace / syscall_hooks / svc0_entry / HOOK_ENABLE / FDTRACK / hook / dispatch table | `docs/knowledge/hook.md` |
 | CFI / 控制流完整性 / cfi_slowpath / cfi_check / icall_item / cfi_modifier / PT_OHOS_CFI_MODIFIER / CFI Shadow / shadow value / LIBRARY_ALIGNMENT / PAC | `docs/knowledge/cfi.md` |
 | API / ABI / 兼容性 / 公共头文件 / libc.map.txt / version script / 符号导出 / NDK / MUSL_EXTERNAL_FUNCTION / musl_extended_function / PC专有API | `docs/knowledge/api-compatibility.md` |
 
@@ -119,9 +121,9 @@
 |---|---|---|
 | **dlstart** | 不是"动态链接开始"通用阶段，而是 OH 阶段1 自举——无 libc/无重定位/无全局变量 | 在此调用 libc 函数即崩溃，先读 `dynlink.md` |
 | **namespace** | 不是 Linux mount namespace，而是 OH 动态链接器 SO 隔离容器（dlns_create） | 误改隔离模式导致同名 SO 冲突，先读 `namespace.md` |
-| **sigchain** | 不是 POSIX signal handler，而是 OH 强制优先于用户 handler 的信号链 | 应用可绕过 crash 上报/watchdog，先读 `signal-hook.md` |
-| **hook (dispatch table)** | 不是调试断点，而是 OH 可插拔的 malloc/socket 等函数 dispatch table | 切换竞态导致性能崩塌或死锁，先读 `signal-hook.md` |
-| **MallocDispatchType** | 不是通用 malloc 接口，而是 OH 的函数指针 dispatch table（NULL 时零开销直通） | 原子性错误导致非 hook 进程受影响，先读 `signal-hook.md` |
+| **sigchain** | 不是 POSIX signal handler，而是 OH 强制优先于用户 handler 的信号链 | 应用可绕过 crash 上报/watchdog，先读 `signal-chain.md` |
+| **hook (dispatch table)** | 不是调试断点，而是 OH 可插拔的 malloc/socket 等函数 dispatch table | 切换竞态导致性能崩塌或死锁，先读 `hook.md` |
+| **MallocDispatchType** | 不是通用 malloc 接口，而是 OH 的函数指针 dispatch table（NULL 时零开销直通） | 原子性错误导致非 hook 进程受影响，先读 `hook.md` |
 | **CFI Shadow** | 不是通用控制流保护，而是 LLVM Cross-DSO 的地址→`__cfi_check` 映射稀疏数组 | shadow 散列冲突导致合法调用被拒，先读 `cfi.md` |
 | **libc.map.txt** | 不是普通链接脚本，而是 libc.so 符号导出的唯一 ABI 契约源头 | 删符号即破坏 ABI，全系统崩溃，先读 `api-compatibility.md` |
 | **MUSL_EXTERNAL_FUNCTION** | 不是标准编译宏，而是 OH 控制的 PC 专有 API 可见性开关 | 误在移动端开启导致非预期 API 暴露，先读 `api-compatibility.md` |
@@ -256,3 +258,34 @@
 - **兼容性影响**：是否影响公共 API/ABI、是否影响 `libc.map.txt` 符号、跨架构影响、其他进程依赖
 - **未验证项**：哪些验证未跑及原因（环境不可用/无设备/超出范围）
 - **遗留项**：后续需跟进的事项、已知风险、待补测试
+
+## 6. 历史记录
+
+| version | date | modify content | writer |
+|---|---|---|---|
+| v0.1 | 2026-11-28 | 按规则集 v1.0 整改 AGENTS.md：补齐五段骨架/三表路由/Do not/Done/反伪造/最终回复/编辑前声明/反模式/架构不变量/风险分级/嵌套清单/Changelog/Frontmatter/Skill 表；knowledge 文档删除写死数值；signal-hook.md 拆分为 signal-chain.md + hook.md | human + agent |
+
+## 7. Frontmatter
+
+```yaml
+---
+repo_path: third_party/musl
+subsystem: musl
+component: musl
+primary_language: C
+last_updated: 2026-11-28
+---
+```
+
+## 8. 技能调用
+
+| 场景 | 调用技能 |
+|---|---|
+| C 代码风格检查 | `ohos-dev-cpp-coding-style` |
+| 构建诊断 | `ohos-dev-build-execution-diagnosis` |
+| 单测生成 | `ohos-test-ut-generation` |
+| 设备调试（推送/运行 libc-test） | `ohos-dev-hdc-command-usage` |
+| PR 审查 | `ohos-dev-gitcode-pr-review` |
+| CI 分析 | `ohos-ci-openharmony-ci-analysis` |
+| 安全审查（fortify/gwp_asan/cfi） | `ohos-dev-security-code-review` |
+| 无匹配项 | 显式声明"无" |
