@@ -15,10 +15,12 @@
 
 package ohos.musl;
 
+import ohos.musl.complex.ComplexFuncs;
 import ohos.musl.ctype.CtypeFuncs;
 import ohos.musl.inttypes.InttypesFuncs;
 import ohos.musl.math.MathFuncs;
 import ohos.musl.misc.MiscFuncs;
+import ohos.musl.search.SearchFuncs;
 import ohos.musl.stdlib.StdlibFuncs;
 import ohos.musl.string.StringFuncs;
 import ohos.musl.wchar.WcharFuncs;
@@ -101,5 +103,23 @@ public final class MuslDemo {
         System.out.println("isspace('\\t')            = " + CtypeFuncs.isspace('\t'));
         System.out.println("tolower('G')             = " + (char) CtypeFuncs.tolower('G'));
         System.out.println("toupper('g')             = " + (char) CtypeFuncs.toupper('g'));
+
+        // complex.h
+        System.out.println("cabs(3+4i)              = " + ComplexFuncs.cabs(new ComplexFuncs.Complex(3, 4)));
+        System.out.println("cexp(1+i*pi/2)          = " + ComplexFuncs.cexp(new ComplexFuncs.Complex(1, Math.PI / 2)));
+        System.out.println("csqrt(3+4i)             = " + ComplexFuncs.csqrt(new ComplexFuncs.Complex(3, 4)));
+        System.out.println("cpow(1+i,2)             = " + ComplexFuncs.cpow(new ComplexFuncs.Complex(1, 1),
+                new ComplexFuncs.Complex(2, 0)));
+
+        // stdlib.h qsort / search.h lfind,lsearch
+        Integer[] nums = {5, 3, 4, 1, 2};
+        StdlibFuncs.qsort(nums, Integer::compareTo);
+        System.out.println("qsort([5,3,4,1,2])      = " + java.util.Arrays.toString(nums));
+        System.out.println("lfind(4 in sorted)      = "
+                + SearchFuncs.lfind(4, nums, nums.length, Integer::compareTo));
+        Integer[] withRoom = {5, 3, 4, 1, 2, null};
+        System.out.println("lsearch(6, append)      = "
+                + SearchFuncs.lsearch(6, withRoom, 5, Integer::compareTo)
+                + " -> " + java.util.Arrays.toString(withRoom));
     }
 }

@@ -340,6 +340,48 @@ public final class StdlibFuncsTest {
         }
     }
 
+    private static void testQsort() {
+        Integer[] a = {5, 3, 4, 1, 2};
+        StdlibFuncs.qsort(a, Integer::compareTo);
+        Assert.assertTrue(a[0] == 1 && a[4] == 5, "qsort basic sorted ends");
+        java.util.Arrays.sort(a, java.util.Collections.reverseOrder());
+        StdlibFuncs.qsort(a, Integer::compareTo);
+        Assert.assertTrue(a[0] == 1 && a[1] == 2 && a[2] == 3 && a[3] == 4 && a[4] == 5, "qsort reverse");
+
+        String[] s = {"banana", "apple", "cherry", "date"};
+        StdlibFuncs.qsort(s, String::compareTo);
+        Assert.assertTrue(s[0].equals("apple") && s[3].equals("date"), "qsort strings");
+
+        Integer[] dups = {3, 1, 3, 2, 3};
+        StdlibFuncs.qsort(dups, Integer::compareTo);
+        Assert.assertTrue(dups[0] == 1 && dups[2] == 3 && dups[4] == 3, "qsort duplicates");
+
+        Integer[] one = {42};
+        StdlibFuncs.qsort(one, Integer::compareTo);
+        Assert.assertTrue(one[0] == 42, "qsort single");
+
+        StdlibFuncs.qsort(new Integer[0], Integer::compareTo);
+    }
+
+    private static void testQsortRandom() {
+        java.util.Random rnd = new java.util.Random(20261201);
+        for (int t = 0; t < 200; t++) {
+            int n = rnd.nextInt(400);
+            Integer[] a = new Integer[n];
+            for (int i = 0; i < n; i++) {
+                a[i] = rnd.nextInt(1000) - 500;
+            }
+            Integer[] expect = a.clone();
+            java.util.Arrays.sort(expect);
+            StdlibFuncs.qsort(a, Integer::compareTo);
+            for (int i = 0; i < n; i++) {
+                if (!a[i].equals(expect[i])) {
+                    Assert.assertTrue(false, "qsort random mismatch at n=" + n + " i=" + i);
+                }
+            }
+        }
+    }
+
     public static int run() {
         failures = 0;
         System.out.println("== StdlibFuncsTest ==");
@@ -362,6 +404,8 @@ public final class StdlibFuncsTest {
         check(StdlibFuncsTest::testStrtolF);
         check(StdlibFuncsTest::testBsearchRandom);
         check(StdlibFuncsTest::testStrtolRandom);
+        check(StdlibFuncsTest::testQsort);
+        check(StdlibFuncsTest::testQsortRandom);
         System.out.println("  " + (failures == 0 ? "PASS" : failures + " FAILURE(S)"));
         return failures;
     }
