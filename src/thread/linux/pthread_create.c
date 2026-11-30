@@ -94,9 +94,11 @@ void __pthread_release_signal_stack()
 	memset(&signal_stack, 0, sizeof(signal_stack));
 	signal_stack.ss_flags = SS_DISABLE;
 	sigaltstack(&signal_stack, &old_stack);
-	munmap(self->signal_stack, __default_guardsize);
-	if (old_stack.ss_flags != SS_DISABLE) {
-		munmap(old_stack.ss_sp, old_stack.ss_size);
+	/* Only unmap our own signal stack. Skip if disabled by ASan
+	 * or replaced by app to avoid UAF and double-munmap. */
+	if (old_stack.ss_flags != SS_DISABLE &&
+		old_stack.ss_sp == (uint8_t *)self->signal_stack + __default_guardsize) {
+		munmap(self->signal_stack, RESERVE_SIGNAL_STACK_SIZE);
 	}
 	self->signal_stack = NULL;
 }

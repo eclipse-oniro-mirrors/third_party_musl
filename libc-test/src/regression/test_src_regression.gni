@@ -45,6 +45,7 @@ regression_list = [
   "pthread_create-oom",
   "pthread_exit-cancel",
   "pthread_exit-dtor",
+  "pthread_exit-sigaltstack",
   "pthread_once-deadlock",
   "pthread_rwlock-ebusy",
   "putenv-doublefree",
