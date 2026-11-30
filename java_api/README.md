@@ -27,7 +27,7 @@ C → Java 接口转换的探索与演示。
 
 因此规避了 `malloc`/`free`、`open`/`read`/`write`、`printf`、`errno` 等不适合直接映射的接口。
 
-## 接口清单与映射（共 240 个）
+## 接口清单与映射（共 287 个）
 
 ### StringFuncs —— `<string.h>` / `<strings.h>`（30 个）
 
@@ -114,6 +114,7 @@ C → Java 接口转换的探索与演示。
 | `unsigned long strtoul(const char *, char **, int)` | `strtoul(String, int)` | 无符号 → `long` 位模式；溢出钳制 `ULONG_MAX`（`-1L`） |
 | `unsigned long long strtoull(const char *, char **, int)` | `strtoull(String, int)` | 复用 `strtoul` |
 | `void *bsearch(const void *, const void *, size_t, size_t, int (*)(const void *, const void *))` | `bsearch(T, T[], Comparator<? super T>)` | 指针 → 下标，未找到 → `-1`；比较函数 → `Comparator` |
+| `void qsort(void *, size_t, size_t, int (*)(const void *, const void *))` | `qsort(T[], Comparator<? super T>)` | 就地排序；函数指针 → `Comparator` |
 
 ### RegexFuncs —— `<fnmatch.h>`（1 个）
 
@@ -313,6 +314,62 @@ C → Java 接口转换的探索与演示。
 | `wctrans_t wctrans(const char *)` | `wctrans(String)` | 不透明句柄 → 映射编码常量 |
 | `wint_t towctrans(wint_t, wctrans_t)` | `towctrans(int, int)` | `int` |
 
+### ComplexFuncs —— `<complex.h>`（44 个，对齐 musl `src/complex/`）
+
+| C 接口 | Java 方法 | 返回类型映射 |
+|---|---|---|
+| `double cabs(double complex)` | `cabs(Complex)` | `double`（`Math.hypot`） |
+| `double carg(double complex)` | `carg(Complex)` | `double`（`Math.atan2`） |
+| `double creal(double complex)` | `creal(Complex)` | `double` |
+| `double cimag(double complex)` | `cimag(Complex)` | `double` |
+| `double complex conj(double complex)` | `conj(Complex)` | 复数 → 嵌套值类 `Complex {re, im}` |
+| `double complex cproj(double complex)` | `cproj(Complex)` | 同上 |
+| `double complex cexp(double complex)` | `cexp(Complex)` | 同上 |
+| `double complex clog(double complex)` | `clog(Complex)` | 同上 |
+| `double complex csqrt(double complex)` | `csqrt(Complex)` | 同上 |
+| `double complex cpow(double complex, double complex)` | `cpow(Complex, Complex)` | 同上 |
+| `double complex csin(double complex)` | `csin(Complex)` | 同上 |
+| `double complex ccos(double complex)` | `ccos(Complex)` | 同上 |
+| `double complex ctan(double complex)` | `ctan(Complex)` | 同上 |
+| `double complex casin(double complex)` | `casin(Complex)` | 同上 |
+| `double complex cacos(double complex)` | `cacos(Complex)` | 同上 |
+| `double complex catan(double complex)` | `catan(Complex)` | 同上 |
+| `double complex csinh(double complex)` | `csinh(Complex)` | 同上 |
+| `double complex ccosh(double complex)` | `ccosh(Complex)` | 同上 |
+| `double complex ctanh(double complex)` | `ctanh(Complex)` | 同上 |
+| `double complex casinh(double complex)` | `casinh(Complex)` | 同上 |
+| `double complex cacosh(double complex)` | `cacosh(Complex)` | 同上 |
+| `double complex catanh(double complex)` | `catanh(Complex)` | 同上 |
+| `float cabsf(float complex)` | `cabsf(Complex)` | `float`（double 结果收窄） |
+| `float cargf(float complex)` | `cargf(Complex)` | `float`（同上） |
+| `float crealf(float complex)` | `crealf(Complex)` | `float`（同上） |
+| `float cimagf(float complex)` | `cimagf(Complex)` | `float`（同上） |
+| `float complex conjf(float complex)` | `conjf(Complex)` | 分量收窄为 `float` 的 `Complex` |
+| `float complex cprojf(float complex)` | `cprojf(Complex)` | 同上 |
+| `float complex cexpf(float complex)` | `cexpf(Complex)` | 同上 |
+| `float complex clogf(float complex)` | `clogf(Complex)` | 同上 |
+| `float complex csqrtf(float complex)` | `csqrtf(Complex)` | 同上 |
+| `float complex cpowf(float complex, float complex)` | `cpowf(Complex, Complex)` | 同上 |
+| `float complex csinf(float complex)` | `csinf(Complex)` | 同上 |
+| `float complex ccosf(float complex)` | `ccosf(Complex)` | 同上 |
+| `float complex ctanf(float complex)` | `ctanf(Complex)` | 同上 |
+| `float complex casinf(float complex)` | `casinf(Complex)` | 同上 |
+| `float complex cacosf(float complex)` | `cacosf(Complex)` | 同上 |
+| `float complex catanf(float complex)` | `catanf(Complex)` | 同上 |
+| `float complex csinhf(float complex)` | `csinhf(Complex)` | 同上 |
+| `float complex ccoshf(float complex)` | `ccoshf(Complex)` | 同上 |
+| `float complex ctanhf(float complex)` | `ctanhf(Complex)` | 同上 |
+| `float complex casinhf(float complex)` | `casinhf(Complex)` | 同上 |
+| `float complex cacoshf(float complex)` | `cacoshf(Complex)` | 同上 |
+| `float complex catanhf(float complex)` | `catanhf(Complex)` | 同上 |
+
+### SearchFuncs —— `<search.h>`（2 个，对齐 musl `src/search/`）
+
+| C 接口 | Java 方法 | 返回类型映射 |
+|---|---|---|
+| `void *lfind(const void *, const void *, size_t *, size_t, int (*)(const void *, const void *))` | `lfind(T, T[], int, Comparator<? super T>)` | 指针 → 下标，`NULL` → `-1`；比较函数 → `Comparator` |
+| `void *lsearch(const void *, void *, size_t *, size_t, int (*)(const void *, const void *))` | `lsearch(T, T[], int, Comparator<? super T>)` | 下标；未命中追加并返回新下标，数组满则 `-1` |
+
 ## 关键语义差异
 
 | 维度 | C（musl） | Java 版本 |
@@ -363,6 +420,14 @@ C → Java 接口转换的探索与演示。
 | `wctype/wctrans` 句柄 | 不透明句柄类型 | 以类别/映射编码常量代替 |
 | `btowc/wctob` 特殊值 | `EOF`/`WEOF` | 越界输入返回 `-1` |
 | `ffs(i)` 语义 | 最低置位位编号（1..N），`i==0` → 0 | `Integer.numberOfTrailingZeros(i)+1`，`i==0` → 0 |
+| `double complex` 类型 | C99 内建复数类型 | Java 无内建复数，以嵌套值类 `Complex {double re, im}` 表达 |
+| `float` 变体 | C 单次舍入到 `float` | double 实现后分量收窄为 `float`，两次舍入（与仓库 float 约定一致） |
+| 特殊值（NaN/±Inf/±0） | 遵循 C99 附录 G 分支切割 | 以 `Double.isNaN/isInfinite` + `Math.copySign` 复刻；`csqrt` 实部主值非负 |
+| `cexp` 大实部 | `__ldexp_cexp` 缩放避免中间溢出 | 以 `Math.getExponent` + `Math.scalb` 复刻 `exp(x)*2^expt` |
+| `catan` 精度 | OpenBSD Moshier 分段 π 归约 | 移植同一 DP1/DP2/DP3 归约算法 |
+| 长 double 变体（`l` 后缀） | musl `src/complex/` 提供 | 未实现（与 `wcstold` 的 long double → double 约定一致） |
+| `qsort` 算法 | musl Smoothsort（O(1) 辅助空间、最坏 O(n log n)、近有序近 O(n)） | 移植同一算法；`void*`/函数指针 → `T[]`/`Comparator`，就地重排 |
+| `lsearch/lfind` 容量 | musl 以 `size_t *nelp` 计数，`lsearch` 用 `realloc` 扩容 | Java 数组定长，显式传 `count`；`lsearch` 未命中写入 `base[count]`，数组满则 `-1`（扩容由调用方负责） |
 
 ## 目录结构
 
@@ -382,6 +447,8 @@ java_api/
 │   ├── wchar/WcharFuncs.java       # ohos.musl.wchar   wchar.h（31 个，对齐 musl src/wchar/）
 │   ├── inttypes/InttypesFuncs.java # ohos.musl.inttypes inttypes.h（4 个，对齐 musl src/inttypes/）
 │   ├── wctype/WctypeFuncs.java     # ohos.musl.wctype  wctype.h（19 个）
+│   ├── complex/ComplexFuncs.java   # ohos.musl.complex complex.h（44 个，对齐 musl src/complex/）
+│   ├── search/SearchFuncs.java     # ohos.musl.search search.h（2 个，对齐 musl src/search/）
 │   └── MuslDemo.java               # ohos.musl         演示入口
 └── test/ohos/musl/                 # 测试（单独目录，按类型子目录）
     ├── Assert.java                 # ohos.musl         无依赖断言工具
@@ -394,7 +461,9 @@ java_api/
     ├── math/MathFuncsTest.java     # ohos.musl.math
     ├── wchar/WcharFuncsTest.java   # ohos.musl.wchar
     ├── inttypes/InttypesFuncsTest.java # ohos.musl.inttypes
-    └── wctype/WctypeFuncsTest.java # ohos.musl.wctype
+    ├── wctype/WctypeFuncsTest.java # ohos.musl.wctype
+    ├── complex/ComplexFuncsTest.java # ohos.musl.complex
+    └── search/SearchFuncsTest.java # ohos.musl.search
 ```
 
 ## 编译与运行（独立于现有构建）
@@ -429,6 +498,10 @@ java -cp out ohos.musl.TestRunner # 测试（全部通过时退出码为 0）
 == InttypesFuncsTest ==
   PASS
 == WctypeFuncsTest ==
+  PASS
+== ComplexFuncsTest ==
+  PASS
+== SearchFuncsTest ==
   PASS
 
 ALL TESTS PASSED

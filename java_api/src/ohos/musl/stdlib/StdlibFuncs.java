@@ -613,4 +613,260 @@ public final class StdlibFuncs {
         }
         return true;
     }
+
+    // ------------------------------------------------------------------
+    // 排序：qsort
+    // ------------------------------------------------------------------
+
+    /**
+     * {@code void qsort(void *base, size_t nmemb, size_t size,
+     * int (*compar)(const void *, const void *))}：就地排序，移植 musl 的
+     * Smoothsort（自适应堆排序变体，O(1) 辅助空间，最坏 O(n log n)）。
+     *
+     * <p>{@code void *base + size * nmemb} 与比较函数指针分别映射为泛型数组
+     * {@code T[]} 与 {@link Comparator}；与 {@code memcpy}/{@code memset} 一致，
+     * 就地改写输入数组，无全局状态、确定性。算法按元素数而非字节宽实现，故
+     * {@code cycle}/{@code sift}/{@code trinkle} 均以数组下标表达「指针」。</p>
+     *
+     * @param a   待排序数组，不能为 {@code null}；返回后已就地重排
+     * @param cmp 比较器
+     * @param <T> 元素类型
+     */
+    public static <T> void qsort(T[] a, Comparator<? super T> cmp) {
+        int nel = a.length;
+        if (nel == 0) {
+            return;
+        }
+        long[] lp = new long[LP_LEN];
+        long[] p = new long[2];
+        int pshift = 1;
+        int head = 0;
+        int high = nel - 1;
+        int i;
+
+        /* Precompute Leonardo numbers, scaled by element width (1 element). */
+        lp[0] = 1;
+        lp[1] = 1;
+        for (i = 2; i < lp.length; i++) {
+            lp[i] = lp[i - 2] + lp[i - 1] + 1;
+            if (lp[i] >= nel) {
+                break;
+            }
+        }
+        p[0] = 1;
+        p[1] = 0;
+
+        while (head < high) {
+            if ((p[0] & 3) == 3) {
+                sift(a, head, cmp, pshift, lp);
+                shr(p, 2);
+                pshift += 2;
+            } else {
+                if (lp[pshift - 1] >= high - head) {
+                    trinkle(a, head, cmp, p, pshift, false, lp);
+                } else {
+                    sift(a, head, cmp, pshift, lp);
+                }
+                if (pshift == 1) {
+                    shl(p, 1);
+                    pshift = 0;
+                } else {
+                    shl(p, pshift - 1);
+                    pshift = 1;
+                }
+            }
+            p[0] |= 1;
+            head += 1;
+        }
+
+        trinkle(a, head, cmp, p, pshift, false, lp);
+
+        while (pshift != 1 || p[0] != 1 || p[1] != 0) {
+            if (pshift <= 1) {
+                int trail = pntz(p[0], p[1]);
+                shr(p, trail);
+                pshift += trail;
+            } else {
+                shl(p, 2);
+                pshift -= 2;
+                p[0] ^= 7;
+                shr(p, 1);
+                trinkle(a, head - (int) lp[pshift] - 1, cmp, p, pshift + 1, true, lp);
+                shl(p, 1);
+                p[0] |= 1;
+                trinkle(a, head - 1, cmp, p, pshift, true, lp);
+            }
+            head -= 1;
+        }
+    }
+
+    /** {@code AR_LEN} 取 {@code 16 * 8}（仿 64 位 {@code size_t} 的 16 倍）。 */
+    private static final int AR_LEN = 128;
+    /** {@code AR_LEN - 1}。 */
+    private static final int AR_MASK = 127;
+    /** Leonardo 数表长度（仿 musl {@code 12 * sizeof(size_t)}）。 */
+    private static final int LP_LEN = 96;
+
+    /**
+     * Smoothsort 的 cycle 步：将 {@code ar[0..n-1]} 指向的数组元素左旋一位，
+     * {@code ar[n-1]} 回填原 {@code ar[0]} 位置的数据（对应 C 的逐字节 memcpy 旋转）。
+     *
+     * @param a  数组
+     * @param ar 下标环
+     * @param n  环长度
+     * @param <T> 元素类型
+     */
+    private static <T> void cycle(T[] a, int[] ar, int n) {
+        if (n < 2) {
+            return;
+        }
+        T tmp = a[ar[0]];
+        for (int i = 0; i < n - 1; i++) {
+            a[ar[i]] = a[ar[i + 1]];
+        }
+        a[ar[n - 1]] = tmp;
+    }
+
+    /**
+     * Smoothsort 的 sift 步：将 {@code head} 下沉到 Leonardo 子树中正确位置。
+     *
+     * @param a      数组
+     * @param head   当前头下标
+     * @param cmp    比较器
+     * @param pshift 当前树的 Leonardo 阶数
+     * @param lp     Leonardo 数表（单位：元素）
+     * @param <T>    元素类型
+     */
+    private static <T> void sift(T[] a, int head, Comparator<? super T> cmp,
+            int pshift, long[] lp) {
+        int[] ar = new int[AR_LEN];
+        int i = 1;
+        ar[0] = head;
+        while (pshift > 1) {
+            int rt = head - 1;
+            int lf = head - 1 - (int) lp[pshift - 2];
+            if (cmp.compare(a[ar[0]], a[lf]) >= 0 && cmp.compare(a[ar[0]], a[rt]) >= 0) {
+                break;
+            }
+            if (cmp.compare(a[lf], a[rt]) >= 0) {
+                ar[i++ & AR_MASK] = lf;
+                head = lf;
+                pshift -= 1;
+            } else {
+                ar[i++ & AR_MASK] = rt;
+                head = rt;
+                pshift -= 2;
+            }
+        }
+        cycle(a, ar, i & AR_MASK);
+    }
+
+    /**
+     * Smoothsort 的 trinkle 步：把最右子树的根「扶正」，必要时回退到 {@code sift}。
+     *
+     * @param a      数组
+     * @param head   当前头下标
+     * @param cmp    比较器
+     * @param p      128 位「指针」状态（{@code p[0]} 低字 / {@code p[1]} 高字）
+     * @param pshift 当前树的 Leonardo 阶数
+     * @param trusty 是否信任子树已满足堆性质
+     * @param lp     Leonardo 数表
+     * @param <T>    元素类型
+     */
+    private static <T> void trinkle(T[] a, int head, Comparator<? super T> cmp,
+            long[] p, int pshift, boolean trusty, long[] lp) {
+        int[] ar = new int[AR_LEN];
+        int i = 1;
+        ar[0] = head;
+        long p0 = p[0];
+        long p1 = p[1];
+        while (p0 != 1 || p1 != 0) {
+            int stepson = head - (int) lp[pshift];
+            if (cmp.compare(a[stepson], a[ar[0]]) <= 0) {
+                break;
+            }
+            if (!trusty && pshift > 1) {
+                int rt = head - 1;
+                int lf = head - 1 - (int) lp[pshift - 2];
+                if (cmp.compare(a[rt], a[stepson]) >= 0 || cmp.compare(a[lf], a[stepson]) >= 0) {
+                    break;
+                }
+            }
+            ar[i++ & AR_MASK] = stepson;
+            head = stepson;
+            int trail = pntz(p0, p1);
+            long[] pp = {p0, p1};
+            shr(pp, trail);
+            p0 = pp[0];
+            p1 = pp[1];
+            pshift += trail;
+            trusty = false;
+        }
+        if (!trusty) {
+            cycle(a, ar, i & AR_MASK);
+            sift(a, head, cmp, pshift, lp);
+        }
+    }
+
+    /**
+     * 返回 128 位（{@code p1:p0}）中、最低置位位（恒为低位）之后的下一个置位位的
+     * 位置，对应 C 的 {@code pntz}。
+     *
+     * @param p0 低 64 位
+     * @param p1 高 64 位
+     * @return 下一个置位位位置（0..127）
+     */
+    private static int pntz(long p0, long p1) {
+        if (p0 != 1) {
+            return Long.numberOfTrailingZeros(p0 - 1);
+        }
+        if (p1 != 0) {
+            return 64 + Long.numberOfTrailingZeros(p1);
+        }
+        return 0;
+    }
+
+    /**
+     * 128 位值左移 {@code n} 位（对应 C 的 {@code shl}）。
+     *
+     * @param p {@code [低字, 高字]}
+     * @param n 左移位数（0..127）
+     */
+    private static void shl(long[] p, int n) {
+        if (n == 0) {
+            return;
+        }
+        if (n >= 64) {
+            n -= 64;
+            p[1] = p[0];
+            p[0] = 0;
+            if (n == 0) {
+                return;
+            }
+        }
+        p[1] = (p[1] << n) | (p[0] >>> (64 - n));
+        p[0] <<= n;
+    }
+
+    /**
+     * 128 位值右移 {@code n} 位（对应 C 的 {@code shr}，逻辑右移）。
+     *
+     * @param p {@code [低字, 高字]}
+     * @param n 右移位数（0..127）
+     */
+    private static void shr(long[] p, int n) {
+        if (n == 0) {
+            return;
+        }
+        if (n >= 64) {
+            n -= 64;
+            p[0] = p[1];
+            p[1] = 0;
+            if (n == 0) {
+                return;
+            }
+        }
+        p[0] = (p[0] >>> n) | (p[1] << (64 - n));
+        p[1] >>>= n;
+    }
 }
