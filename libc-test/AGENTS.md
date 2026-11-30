@@ -23,6 +23,17 @@ libc-test/
 └── test_template.gni        # GN build integration
 ```
 
+| 路径 | 职责 | 风险 |
+|---|---|---|
+| `src/api/` | 接口测试 + 头文件兼容性 | 🟡 验证 API 契约 |
+| `src/functional/` | 核心 libc 功能测试 | 🟢 测试代码 |
+| `src/functionalext/` | 扩展功能测试（~1100 项，含 OH 扩展） | 🟢 测试代码 |
+| `src/regression/` | 历史 bug 回归测试 | 🟢 测试代码 |
+| `src/math/` | 数学函数正确性测试 | 🟢 测试代码 |
+| `src/common/` | 测试框架与共享工具 | 🟡 改动影响所有测试 |
+| `src/functionalext/supplement/` | 按 POSIX 分类的 GTest 用例 | 🟢 测试代码 |
+| `test_template.gni` | GN 构建模板 | 🟡 改动影响所有测试目标 |
+
 ---
 
 ## 1. Test Categories

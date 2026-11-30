@@ -80,6 +80,16 @@ src/linux/
 └── xattr.c              # Extended attributes
 ```
 
+| 路径 | 职责 | 风险 |
+|---|---|---|
+| `clone.c`/`wait4.c`/`ptrace.c` | 进程管理 syscall | 🟡 进程生命周期敏感 |
+| `brk.c`/`mlock2.c`/`membarrier.c`/`memfd_create.c` | 内存管理 syscall | 🟡 内存语义敏感 |
+| `epoll.c`/`eventfd.c`/`signalfd.c`/`timerfd.c`/`inotify.c` | I/O 事件通知 | 🟡 syscall wrapper，改动影响所有 I/O 事件进程，与 fd 追踪/fdsan 交互 |
+| `mount.c`/`pivot_root.c`/`chroot.c`/`swap.c` | 文件系统操作 | 🟡 特权操作 |
+| `cap.c`/`ioperm.c`/`iopl.c` | 权限/能力操作 | 🟡 x86 特权级敏感 |
+| `aarch64/`/`arm/`/`x86_64/`/`x32/`/`liteos_a/` | 架构/平台特定 | 🟡 单架构改动不破坏其他 |
+| `syscall_hooks/` | 系统调用钩子机制 | 🔴 时序敏感，难调试 |
+
 ---
 
 ## 1. Purpose
@@ -170,7 +180,8 @@ This directory contains **Linux-specific system call wrapper implementations** f
 |------|-------------|-------------|
 | `sysinfo.c` | `sysinfo()` | System information |
 | `statx.c` | `statx()` | Extended file status |
-| `uname.c` | `uname()` | System information (not in list, but exists) |
+
+> 注：`uname()` 不在本目录，其实现位于 `src/misc/uname.c`。
 
 ### 2.7 Network and IPC
 

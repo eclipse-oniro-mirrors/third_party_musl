@@ -46,49 +46,37 @@ src/thread/
 └── sh/                     # SuperH-specific assembly
 ```
 
+| 路径 | 职责 | 风险 |
+|---|---|---|
+| `pthread_*.c` | POSIX 线程 API | 🟡 线程安全敏感 |
+| `pthread_mutex_*.c`/`pthread_cond_*.c`/`pthread_rwlock_*.c` | 同步原语 | 🔴 竞态/死锁风险 |
+| `pthread_barrier_*.c`/`pthread_spin_*.c` | 屏障/自旋锁 | 🟡 性能敏感 |
+| `sem_*.c` | 信号量 | 🟡 竞态风险 |
+| `cnd_*.c`/`mtx_*.c`/`thrd_*.c`/`tss_*.c` | C11 线程 API | 🟡 公共 API，改动影响所有 C11 线程调用方 |
+| `clone.c` | 线程创建（clone syscall） | 🔴 线程生命周期核心 |
+| `__lock.c`/`__wait.c`/`__timedwait.c` | 内部锁/等待原语 | 🔴 全仓同步基础 |
+| `__syscall_cp.c`/`synccall.c` | 取消点/syscall 同步调用 | 🟡 时序敏感 |
+| `aarch64/`/`arm/`/`x86_64/` 等 | 架构特定汇编 | 🟡 单架构改动不破坏其他 |
+
 ---
 
 ## 1. Build Commands
 
-### Building the Project
+> 以下命令均从 OpenHarmony 源码根目录执行，不能在仓库内独立 `./configure`/`make`。
+
+### Building
 ```bash
-# Configure for target architecture
-./configure --target=aarch64-linux-musl --prefix=/usr/local/musl
-
-# Build all components
-make
-
-# Clean build artifacts
-make clean
-make distclean
+# 构建整个 musl 部件（含 thread 模块）
+./build.sh --product-name rk3568 --build-target musl_all
 ```
 
-### Testing Commands
+### Testing
 ```bash
-# Build libc-test suite
-cd libc-test
-make -f Makefile config.mak
-make -f Makefile
-
-# Run specific threading tests
-./src/common/runtest.exe -w '' pthread_create
-./src/common/runtest.exe -w '' pthread_mutex_lock
-./src/common/runtest.exe -w '' pthread_cond_wait
-./src/common/runtest.exe -w '' pthread_rwlock
-
-# Run C11 threads tests
-./src/common/runtest.exe -w '' thrd_create
-./src/common/runtest.exe -w '' mtx_lock
-./src/common/runtest.exe -w '' cnd_wait
+# 构建并运行 libc-test（含 thread 相关用例）
+./build.sh --product-name rk3568 --build-target libctest
 ```
 
-### Building Single Object
-```bash
-# Rebuild specific thread object file
-make obj/src/thread/pthread_create.o
-make obj/src/thread/pthread_mutex_lock.o
-make obj/src/thread/pthread_cond_timedwait.o
-```
+单点功能验证：在 `libc-test/src/functionalext/supplement/thread/` 下编写用例 → 在对应 `.gni` 注册测试目标 → 构建单个测试目标生成可执行二进制 → 推送设备执行 `./<test_name>`。
 
 ---
 

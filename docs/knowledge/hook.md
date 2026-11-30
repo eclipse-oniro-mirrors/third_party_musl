@@ -1,0 +1,65 @@
+# 用户态钩子与系统调用钩子知识
+
+本文记录用户态钩子（hook/RESTRACE）和系统调用钩子（syscall_hooks）的框架设计、专有名词和修改约束。
+两个子系统形成从 libc 函数调用层到内核边界的拦截栈，全部为 OH 新增，上游 musl 无。
+
+## 设计目的
+
+OpenHarmony 需要在标准 C 库行为之上叠加系统级监控和调试能力，但不能修改应用代码。两层拦截各司其职：
+
+- **用户态钩子（hook/RESTRACE）**：通过可插拔的 dispatch table，在 malloc/free/mmap/socket 等高频函数调用点注入监控逻辑（内存追踪、fd 泄漏检测、Hiprofiler 资源追踪）
+- **系统调用钩子**：在 svc 指令边界拦截系统调用，用于全系统级别的低层拦截
+
+两层从低到高：syscall_hooks（内核边界）→ hook（libc 函数调用层）。
+
+## 框架设计
+
+### hook：可插拔 dispatch table
+
+- `MallocDispatchType` 结构包含若干函数指针（malloc/free/calloc/realloc/mmap 等），通过原子指针切换
+- 三级标志检查：全局 hook 标志 → 进程级 hook 标志 → 自定义 hook 标志，均为原子操作
+- dispatch table 为 NULL 时直接调用原始函数，对非 hook 进程零开销
+- GWP-ASan 和 malloc-opt 通过 `#ifdef` 与 hook table 共存
+- `restrace()` 是 Hiprofiler 注入点，在资源分配事件（fd/thread/GPU/DMA-BUF）触发栈回溯
+
+### syscall_hooks：系统调用拦截
+
+- `set_syscall_hooks()` 安装 1024 条目的 syscall 号→替换 handler 映射表
+- 必须在任何子线程创建前安装（检查 `!libc.threads_minus_1`），否则返回 -EPERM
+
+## 专有名词
+
+| 名词 | 定义 | 层级 |
+|---|---|---|
+| **RESTRACE** | 资源追踪钩子机制，在 malloc/socket 等分配点注入 Hiprofiler 回调 | 函数调用层 |
+| **MallocDispatchType** | 可插拔分配器 dispatch table，函数指针集合（malloc/free/calloc/realloc/mmap 等） | 函数调用层 |
+| **HOOK_ENABLE** | 编译宏，开启用户态 hook 机制 | 函数调用层 |
+| **restrace** / **memtrace** | Hiprofiler 注入的资源追踪/内存追踪回调 | 函数调用层 |
+| **OHOS_FDTRACK_HOOK_ENABLE** | 编译宏，开启 fd 泄漏检测 | 函数调用层 |
+| **syscall_hooks** | svc 指令级系统调用拦截 | 内核边界 |
+| **svc0_entry** | syscall_hooks 安装的系统调用入口蹦床 | 内核边界 |
+
+## 关键机制
+
+| 机制 | 位置 | 说明 |
+|---|---|---|
+| hook 初始化 | `src/hook/linux/musl_preinit.c` | dispatch table 初始化、SO hook 加载 |
+| malloc hook 调度 | `src/hook/linux/malloc_common.c` | malloc/free 等函数的 dispatch 分发 |
+| 资源追踪 | `src/hook/linux/memory_trace.c` | memtrace/restrace 回调注入 |
+| fd 泄漏检测 | `src/hook/linux/musl_fdtrack.c` | fd 追踪 hook |
+| socket hook | `src/hook/linux/socket_common.c` | socket fd 创建追踪 |
+| dispatch 类型定义 | `src/hook/linux/musl_malloc_dispatch.h` | MallocDispatchType 结构 |
+| syscall hooks | `src/syscall_hooks/linux/syscall_hooks.c` | set_syscall_hooks 安装 |
+| 构建开关 | `musl_template.gni` — `soft_hook_config` | HOOK_ENABLE/OHOS_SOCKET_HOOK_ENABLE/OHOS_FDTRACK_HOOK_ENABLE |
+
+## 约束
+
+### hook
+- **dispatch table 为 NULL 时不能有额外开销**，非 hook 进程不受影响
+- **三级标志检查必须是原子的**，防止竞态条件
+- **GWP-ASan 和 hook 共存**：编译开关顺序必须正确
+
+### syscall_hooks
+- **必须在所有子线程创建前安装**，否则返回 -EPERM
+- **HIJACK_SYSCALL_MAX = 1024**，不可超出
+- **安装过程持有 __tl_lock 并阻塞应用信号**，防止竞态

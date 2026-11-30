@@ -89,45 +89,36 @@ src/network/
 └── liteos_a/              # LiteOS-specific implementations
 ```
 
+| 路径 | 职责 | 风险 |
+|---|---|---|
+| `socket.c`/`bind.c`/`connect.c`/`listen.c`/`accept*.c` | Socket 核心 API | 🟡 syscall wrapper，改动影响所有网络进程 |
+| `send*.c`/`recv*.c` | 数据收发 | 🟡 syscall wrapper，改动影响所有网络 I/O |
+| `getaddrinfo.c`/`getnameinfo.c` | 现代 DNS 解析（线程安全） | 🟡 DNS 缓存/超时逻辑敏感 |
+| `gethostbyname*.c`/`getservby*.c` | 遗留 API（非线程安全） | 🟡 改动需兼容 _r 版本 |
+| `res_*.c`/`dn_*.c` | DNS resolver 底层 | 🟡 协议格式敏感 |
+| `inet_*.c`/`htonl.c`/`ntohs.c` | IP 地址转换/字节序 | 🟡 公共 API，改动影响所有调用方 |
+| `lookup.h`/`lookup_*.c` | DNS lookup 基础设施 | 🟡 改动影响所有解析路径 |
+| `linux/`/`liteos_a/` | 平台特定实现 | 🟡 单平台改动不破坏其他 |
+
 ---
 
 ## 1. Build Commands
 
-### Building the Project
+> 以下命令均从 OpenHarmony 源码根目录执行，不能在仓库内独立 `./configure`/`make`。
+
+### Building
 ```bash
-# Configure for target architecture
-./configure --target=aarch64-linux-musl --prefix=/usr/local/musl
-
-# Build all components
-make
-
-# Clean build artifacts
-make clean
-make distclean
+# 构建整个 musl 部件（含 network 模块）
+./build.sh --product-name rk3568 --build-target musl_all
 ```
 
-### Testing Commands
+### Testing
 ```bash
-# Build libc-test suite
-cd libc-test
-make -f Makefile config.mak
-make -f Makefile
-
-# Run specific network tests
-./src/common/runtest.exe -w '' socket
-./src/common/runtest.exe -w '' connect
-./src/common/runtest.exe -w '' accept
-./src/common/runtest.exe -w '' getaddrinfo
-./src/common/runtest.exe -w '' getnameinfo
+# 构建并运行 libc-test（含 network 相关用例）
+./build.sh --product-name rk3568 --build-target libctest
 ```
 
-### Building Single Object
-```bash
-# Rebuild specific network object file
-make obj/src/network/socket.o
-make obj/src/network/accept.o
-make obj/src/network/getaddrinfo.o
-```
+单点功能验证：在 `libc-test/src/functionalext/supplement/network/` 下编写用例 → 在对应 `.gni` 注册测试目标 → 构建单个测试目标生成可执行二进制 → 推送设备执行 `./<test_name>`。
 
 ---
 
@@ -207,7 +198,7 @@ make obj/src/network/getaddrinfo.o
 |------|----------|-------------|
 | `inet_ntoa.c` | `inet_ntoa()` | IPv4 to string |
 | `inet_aton.c` | `inet_aton()` | String to IPv4 |
-| `inet_addr.c`` | `inet_addr()` | String to IPv4 (legacy) |
+| `inet_addr.c` | `inet_addr()` | String to IPv4 (legacy) |
 | `inet_ntop.c` | `inet_ntop()` | IP to string |
 | `inet_pton.c` | `inet_pton()` | String to IP |
 

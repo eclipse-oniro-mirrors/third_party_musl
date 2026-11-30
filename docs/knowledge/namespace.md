@@ -66,7 +66,7 @@ namespace 是动态链接器的子系统，整体架构见 [[dynlink]]。
 | dlns_inherit | `ldso/linux/dynlink.c` | 运行时设置 namespace 继承 |
 | separated 隔离 | `ldso/linux/namespace.c` | 加载时校验 permitted_paths + allowed_libs |
 | dlns_set_module_namespace_lib_path | `ldso/linux/dynlink.c` | 模块级路径设置，有权限校验 |
-| 跨架构配置 | `config/ld-musl-namespace-*.ini` | aarch64/arm/x86_64/riscv64/loongarch64 各一份 |
+| 跨架构配置 | `config/ld-musl-namespace-*.ini` | aarch64/arm/cortex_m/riscv32/riscv64/x86_64/loongarch64 各一份 |
 
 ## 约束
 

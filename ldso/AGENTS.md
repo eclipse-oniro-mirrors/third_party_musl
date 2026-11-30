@@ -25,6 +25,17 @@ ldso/
     └── zip_archive.h    # ZIP archive support for ADLT
 ```
 
+| 路径 | 职责 | 风险 |
+|---|---|---|
+| `dlstart.c` | 阶段1 自举引导（重定位前运行） | 🔴 无 libc/无重定位，改动即影响启动 |
+| `dynlink.c` | 标准 musl 动态链接器 | 🔴 启动关键路径 |
+| `linux/dynlink.c` | OH 扩展动态链接器（集成 namespace/CFI/随机化/ADLT） | 🔴 主开发文件，高频修改 |
+| `linux/namespace.c` | namespace 隔离实现 | 🔴 隔离模式误改致 SO 冲突 |
+| `linux/cfi.c` | CFI 控制流完整性 | 🔴 shadow 散列冲突致合法调用被拒 |
+| `linux/dynlink_rand.c` | 加载顺序随机化 | 🟡 ASLR 补充 |
+| `linux/ns_config.c` | namespace 配置解析 | 🟡 INI 格式是稳定接口 |
+| `linux/ld_log.c` | 日志基础设施 | 🟡 改动日志宏/级别影响整个 ldso 日志输出与 DFX 可观测性 |
+
 ---
 
 ## 1. Build Configuration

@@ -81,49 +81,37 @@ src/string/
 ├── wmemset.c               # Set wide memory to value
 ├── aarch64/                # ARM64-optimized assembly
 ├── arm/                    # ARM-optimized assembly
-├x86_64/                   # x86_64-optimized assembly
+├── x86_64/                   # x86_64-optimized assembly
 └── i386/                   # x86-optimized assembly
 ```
+
+| 路径 | 职责 | 风险 |
+|---|---|---|
+| `aarch64/memcpy.S`/`memset.S`、`arm/memcpy.S`/`__aeabi_*.s`、`x86_64/memcpy.s` 等 | 架构优化汇编——实际产物使用的实现（musl_template.gni 替换 C 版本） | 🔴 性能+正确性+ABI 全压在此，改动即影响全系统 |
+| `strcasestr.c`、`strncpy.c`（musl 版） | musl 原版——实际产物不编译，被 `third_party/openbsd/lib/libc/string/` 同名文件替换 | 🟢 musl 版回退/参考，改动不影响产物 |
+| `strcmp.c`/`strlen.c`/`memcpy.c` 等 `.c` 文件 | C 参考实现——关键函数被汇编替换，非关键函数仍用 C | 🟢 参考实现/回退，低频改动 |
+| `strlcpy.c`/`strlcat.c`/`explicit_bzero.c` | BSD 扩展安全函数 | 🟢 低风险 |
+| `wcs*.c`/`wmem*.c` | 宽字符/宽内存函数 | 🟢 低风险 |
 
 ---
 
 ## 1. Build Commands
 
-### Building Project
+> 以下命令均从 OpenHarmony 源码根目录执行，不能在仓库内独立 `./configure`/`make`。
+
+### Building
 ```bash
-# Configure for target architecture
-./configure --target=aarch64-linux-musl --prefix=/usr/local/musl
-
-# Build all components
-make
-
-# Clean build artifacts
-make clean
-make distclean
+# 构建整个 musl 部件（含 string 模块）
+./build.sh --product-name rk3568 --build-target musl_all
 ```
 
-### Testing Commands
+### Testing
 ```bash
-# Build libc-test suite
-cd libc-test
-make -f Makefile config.mak
-make -f Makefile
-
-# Run specific string tests
-./src/common/runtest.exe -w '' strcmp
-./src/common/runtest.exe -w '' strcpy
-./src/common/runtest.exe -w '' strlen
-./src/common/runtest.exe -w '' memcpy
-./src/common/runtest.exe -w '' strstr
+# 构建并运行 libc-test（含 string 相关用例）
+./build.sh --product-name rk3568 --build-target libctest
 ```
 
-### Building Single Object
-```bash
-# Rebuild specific string object file
-make obj/src/string/strcmp.o
-make obj/src/string/strlen.o
-make obj/src/string/memcpy.o
-```
+单点功能验证：在 `libc-test/src/functionalext/supplement/string/` 下编写用例 → 在对应 `.gni` 注册测试目标 → 构建单个测试目标生成可执行二进制 → 推送设备执行 `./<test_name>`。
 
 ---
 
@@ -136,7 +124,7 @@ make obj/src/string/memcpy.o
 | `strcmp.c` | `strcmp()` | Compare strings |
 | `strncmp.c` | `strncmp()` | Compare strings with limit |
 | `strcasecmp.c` | `strcasecmp()` | Case-insensitive compare |
-| `strncasecmp.c` | `strncase()` | Case-insensitive compare with limit |
+| `strncasecmp.c` | `strncasecmp()` | Case-insensitive compare with limit |
 
 ### 2.2 String Copy
 
