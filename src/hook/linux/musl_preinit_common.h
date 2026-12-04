@@ -33,7 +33,7 @@ extern struct MallocDispatchType __libc_malloc_default_dispatch;
 extern volatile atomic_bool __hook_enable_hook_flag;
 
 extern volatile atomic_bool __memleak_hook_flag;
-extern volatile atomic_bool __custom_hook_flag;
+extern atomic_bool __custom_hook_flag;
 
 extern bool checkLoadMallocMemTrack;
 
@@ -68,7 +68,7 @@ __attribute__((always_inline))
 inline bool __get_global_hook_flag()
 {
 #ifdef HOOK_ENABLE
-	volatile bool g_flag = atomic_load_explicit(&__hook_enable_hook_flag, memory_order_acquire);
+	bool g_flag = atomic_load_explicit(&__hook_enable_hook_flag, memory_order_acquire);
 	return g_flag;
 #else
 	return false;
@@ -79,7 +79,7 @@ __attribute__((always_inline))
 inline bool __get_memleak_hook_flag()
 {
 #ifdef HOOK_ENABLE
-	volatile bool memleak_flag = atomic_load_explicit(&__memleak_hook_flag, memory_order_acquire);
+	bool memleak_flag = atomic_load_explicit(&__memleak_hook_flag, memory_order_acquire);
 	return memleak_flag;
 #else
 	return false;
@@ -90,7 +90,18 @@ __attribute__((always_inline))
 inline bool __get_custom_hook_flag()
 {
 #ifdef HOOK_ENABLE
-	volatile bool custom_flag = atomic_load_explicit(&__custom_hook_flag, memory_order_acquire);
+	bool custom_flag = atomic_load_explicit(&__custom_hook_flag, memory_order_relaxed);
+	return custom_flag;
+#else
+	return false;
+#endif // HOOK_ENABLE
+}
+
+__attribute__((always_inline))
+inline bool __get_custom_hook_flag_acquire()
+{
+#ifdef HOOK_ENABLE
+	bool custom_flag = atomic_load_explicit(&__custom_hook_flag, memory_order_acquire);
 	return custom_flag;
 #else
 	return false;
