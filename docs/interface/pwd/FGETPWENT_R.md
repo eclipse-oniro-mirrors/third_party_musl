@@ -20,7 +20,7 @@ int fgetpwent_r(FILE *f, struct passwd *pw, char *buf, size_t size,
 
 ​The fgetpwent_r() function reads the next passwd entry from the caller-provided stream f and stores the result in the caller-provided struct passwd pointed to by pw.
 
-Unlike getpwent_r(), this function does not use the shared system passwd database cursor. Instead, it reads directly from the FILE stream supplied by the caller, allowing the caller to control which file is being read and at what position. This makes the function independent of the internal /etc/passwd cursor state and suitable for reading passwd-format data from arbitrary sources.
+Unlike getpwent_r(), this function does not use the shared system passwd database cursor. Instead, it reads directly from the FILE stream supplied by the caller, allowing the caller to control which file is being read and at what position. This makes the function independent of the internal /etc/passwd and (when `MUSL_EXTERNAL_FUNCTION` is enabled) /etc/passwd_ext cursor state (and does not perform /etc/passwd_ext fallback), and suitable for reading passwd-format data from arbitrary sources.
 
 Each line in the stream is expected to follow the passwd file format, containing the username, password placeholder, UID, GID, GECOS field, home directory, and login shell, separated by colons.
 

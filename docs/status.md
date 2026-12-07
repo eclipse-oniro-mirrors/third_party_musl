@@ -8,6 +8,9 @@ https://gitcode.com/openharmony/third_party_musl/blob/master/libc.map.txt
 https://gitcode.com/openharmony/interface_sdk_c/blob/master/third_party/musl/ndk_script/adapter/libc.ndk.json
 
 ## 系统侧libc新的变化
+2026/12/7 <pwd.h> <grp.h>
+- 仅在 `musl_extended_function=true` 时生效（未启用时保持原生 musl 行为）；`/etc/passwd`、`/etc/group` 读取接口（`getpwuid`/`getpwnam`/`getpwuid_r`/`getpwnam_r`/`getpwent`/`getpwent_r`、`getgrgid`/`getgrnam`/`getgrgid_r`/`getgrnam_r`/`getgrent`/`getgrent_r`/`getgrouplist`）支持 `_ext`（`/etc/passwd_ext`、`/etc/group_ext`）回退，ext 打开失败或读失败均视为不存在（不透传 ext 错误码），主文件错误语义与原生一致
+
 2026/11/18 <so_dedup/so_dedup.h>
 - 新增`OH_LinkDedupedSo`: 应用安装时为应用去重的 so 创建指向系统预制 so 的软链接
 
