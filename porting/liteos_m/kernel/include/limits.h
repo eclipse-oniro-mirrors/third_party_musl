@@ -41,6 +41,12 @@
 
 #include <bits/limits.h>
 
+#ifdef __LITEOS__
+#ifdef LOSCFG_FS_VFS
+#include "vfs_config.h"
+#endif
+#endif
+
 #define PIPE_BUF 4096
 #define FILESIZEBITS 64
 #ifndef NAME_MAX

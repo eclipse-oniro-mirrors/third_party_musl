@@ -50,6 +50,11 @@ __REDIR(ppoll, __ppoll_time64);
 #endif
 #endif
 
+#include "poll_impl.h"
+
+typedef struct PollTable poll_table;
+typedef PollEvent pollevent_t;
+
 #ifdef __cplusplus
 }
 #endif
