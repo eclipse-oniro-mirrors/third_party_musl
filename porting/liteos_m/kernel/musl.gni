@@ -171,6 +171,10 @@ MUSL_LIBC_SRC = [
   "$MUSLPORTINGDIR/src/time/ctime.c",
   "$MUSLPORTINGDIR/src/time/strftime.c",
   "$MUSLPORTINGDIR/src/time/strptime.c",
+  "$MUSLPORTINGDIR/src/stdlib/qsort.c",
+  "$MUSLPORTINGDIR/src/stdlib/qsort_nr.c",
+  "$MUSLPORTINGDIR/src/string/strlcpy.c",
+  "$MUSLPORTINGDIR/src/string/strsep.c",
 ]
 
 MUSL_LIBM_SRC = [
@@ -206,4 +210,21 @@ MUSL_LIBM_SRC = [
   "$MUSLPORTINGDIR/src/math/scalbn.c",
   "$MUSLPORTINGDIR/src/math/scalbnl.c",
   "$MUSLPORTINGDIR/src/math/sqrt.c",
+  "$MUSLPORTINGDIR/src/math/__cos.c",
+  "$MUSLPORTINGDIR/src/math/__rem_pio2.c",
+  "$MUSLPORTINGDIR/src/math/__rem_pio2_large.c",
+  "$MUSLPORTINGDIR/src/math/__sin.c",
+  "$MUSLPORTINGDIR/src/math/cos.c",
+  "$MUSLPORTINGDIR/src/math/exp.c",
+  "$MUSLPORTINGDIR/src/math/exp2f_data.c",
+  "$MUSLPORTINGDIR/src/math/expf.c",
+  "$MUSLPORTINGDIR/src/math/expm1f.c",
+  "$MUSLPORTINGDIR/src/math/log10.c",
+  "$MUSLPORTINGDIR/src/math/log10f.c",
+  "$MUSLPORTINGDIR/src/math/powf.c",
+  "$MUSLPORTINGDIR/src/math/powf_data.c",
+  "$MUSLPORTINGDIR/src/math/sin.c",
+  "$MUSLPORTINGDIR/src/math/sqrt_data.c",
+  "$MUSLPORTINGDIR/src/math/sqrtf.c",
+  "$MUSLPORTINGDIR/src/math/tanhf.c",
 ]

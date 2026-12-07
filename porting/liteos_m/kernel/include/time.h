@@ -7,8 +7,17 @@ extern "C" {
 
 #include <features.h>
 
-#ifndef NULL
+#ifdef __LITEOS__
+#undef NULL
 #ifdef __cplusplus
+#define NULL 0L
+#else
+#define NULL ((void*)0)
+#endif
+#else
+#if __cplusplus >= 201103L
+#define NULL nullptr
+#elif defined(__cplusplus)
 #define NULL 0L
 #else
 #define NULL ((void*)0)
