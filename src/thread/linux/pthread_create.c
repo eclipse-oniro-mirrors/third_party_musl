@@ -389,8 +389,18 @@ _Noreturn void __pthread_exit(void *result)
 	 * see the thread as having exited. Release it now so that no
 	 * remaining locks (except thread list) are held if we end up
 	 * resetting need_locks below. */
+	int tid = self->tid;
 	self->tid = 0;
 	UNLOCK(self->killlock);
+
+	/* Diagnostic: in the middle of the exit path, check tl_lock still
+	 * holds this thread's tid. The lock stays held until the kernel
+	 * exit futex releases it, so any mismatch here means the lock
+	 * was clobbered or stolen. */
+	if (__thread_list_lock != tid) {
+		MUSL_LOGE("pthread_exit: tl_lock mismatch in exit path, lock=%d, tid=%d",
+			  __thread_list_lock, tid);
+	}
 
 	/* Process robust list in userspace to handle non-pshared mutexes
 	 * and the detached thread case where the robust list head will
@@ -785,6 +795,11 @@ int __pthread_create(pthread_t *restrict res, const pthread_attr_t *restrict att
 	}
 	if (get_tl_lock_caller_count()) {
 		get_tl_lock_caller_count()->__pthread_create_tl_lock--;
+	}
+	/* Diagnostic: check tl_lock still holds the calling thread's tid before unlock */
+	if (__thread_list_lock != self->tid) {
+		MUSL_LOGE("pthread_create: tl_lock mismatch before unlock, lock=%d, tid=%d",
+			  __thread_list_lock, self->tid);
 	}
 	__tl_unlock();
 	__restore_sigs(&set);
