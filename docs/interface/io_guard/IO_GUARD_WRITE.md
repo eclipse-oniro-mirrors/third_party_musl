@@ -68,18 +68,18 @@ Errors from the underlying write() operation may also be returned. Token
 validation precedes the write operation, so a mismatch can be reported before
 an underlying descriptor error.
 
-#### **ATTRIBUTES**
+#### ATTRIBUTES
 
 | Interface | Attribute | Value |
 | --------- | --------- | ----- |
 | io_guard_write() | Thread safety | MT-safe |
-| | Signal safety | Not guaranteed |
+| | Signal safety | Not Safe |
 
-#### **HISTORY**
+#### HISTORY
 
-       -- 2026
+       -- 2026, OpenHarmony 7.1.0.26
 
-#### **NOTES**
+#### NOTES
 
 This is a system-side inner API declared in `interfaces/inner_api/io_guard.h`,
 not a public NDK header. Functional support requires libc to be built with
@@ -232,11 +232,11 @@ does not reserve the kernel fd or prevent a concurrent close/reuse after
 validation. Callers must synchronize fd lifetime and handle short writes and
 underlying I/O errors.
 
-#### **CONFORMING TO**
+#### CONFORMING TO
 
 OpenHarmony extension; not specified by POSIX.
 
-#### **EXAMPLES**
+#### EXAMPLES
 
 ```c
 #include <errno.h>
@@ -285,7 +285,12 @@ int main(void)
 }
 ```
 
-#### **COLOPHON**
+#### SEE ALSO
+
+io_guard_pwrite(), io_guard_mmap(), io_guard_exchange_token(),
+io_guard_set_error_level(), write()
+
+#### COLOPHON
 
 This page is part of the C library user-space interface documentation.
 Information about the project can be found at (https://gitcode.com/openharmony/third_party_musl/blob/master/docs/).

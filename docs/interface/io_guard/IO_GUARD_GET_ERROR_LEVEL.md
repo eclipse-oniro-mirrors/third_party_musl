@@ -54,18 +54,18 @@ as described in io_guard_set_error_level(). A fork() child starts with
 
 No errors are reported. errno is not changed.
 
-#### **ATTRIBUTES**
+#### ATTRIBUTES
 
 | Interface | Attribute | Value |
 | --------- | --------- | ----- |
 | io_guard_get_error_level() | Thread safety | MT-safe |
-| | Signal safety | Not guaranteed |
+| | Signal safety | Not Safe |
 
-#### **HISTORY**
+#### HISTORY
 
-       -- 2026
+       -- 2026, OpenHarmony 7.1.0.26
 
-#### **NOTES**
+#### NOTES
 
 This is a system-side inner API declared in `interfaces/inner_api/io_guard.h`,
 not a public NDK header.
@@ -92,11 +92,11 @@ intercepted. It reports the selected policy, not per-interface coverage or fd
 ownership. Buffered stdio and asynchronous output can be checked later than
 this query, using the policy in effect at their actual validation point.
 
-#### **CONFORMING TO**
+#### CONFORMING TO
 
 OpenHarmony extension; not specified by POSIX.
 
-#### **EXAMPLES**
+#### EXAMPLES
 
 ```c
 #include <stdio.h>
@@ -110,7 +110,11 @@ int main(void)
 }
 ```
 
-#### **COLOPHON**
+#### SEE ALSO
+
+io_guard_set_error_level(), io_guard_write(), io_guard_exchange_token()
+
+#### COLOPHON
 
 This page is part of the C library user-space interface documentation.
 Information about the project can be found at (https://gitcode.com/openharmony/third_party_musl/blob/master/docs/).

@@ -65,18 +65,18 @@ returns -1 and sets errno. A FATAL mismatch does not return.
 
 Other errors are inherited from pwrite(). Token validation precedes the syscall.
 
-#### **ATTRIBUTES**
+#### ATTRIBUTES
 
 | Interface | Attribute | Value |
 | --------- | --------- | ----- |
 | io_guard_pwrite() | Thread safety | MT-safe |
-| | Signal safety | Not guaranteed |
+| | Signal safety | Not Safe |
 
-#### **HISTORY**
+#### HISTORY
 
-       -- 2026
+       -- 2026, OpenHarmony 7.1.0.26
 
-#### **NOTES**
+#### NOTES
 
 System-side inner API, not a public NDK interface. Requires musl_enable_io_guard;
 the declaration is visible only with IO_GUARD_ENABLE. GN callers can depend on
@@ -86,11 +86,71 @@ Callers must synchronize fd lifetime, token transfer, and descriptor reuse.
 Token validation does not pin a kernel descriptor or provide atomicity with
 concurrent close(). Ordinary pwrite()/pwrite64() still require token 0.
 
-#### **CONFORMING TO**
+#### CONFORMING TO
 
 OpenHarmony extension; not specified by POSIX.
 
-#### **SEE ALSO**
+#### EXAMPLES
+
+```c
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include "io_guard.h"
+
+int main(void)
+{
+    errno = 0;
+    (void)io_guard_set_error_level(IO_GUARD_BLOCK);
+    if (errno != 0) {
+        return 1;
+    }
+
+    char path[] = "/tmp/io_guard_pwrite_XXXXXX";
+    int fd = mkstemp(path);
+    if (fd < 0) {
+        return 1;
+    }
+    (void)unlink(path);
+
+    uint64_t token = 123;
+    if (io_guard_exchange_token(fd, 0, token) < 0) {
+        return 1;
+    }
+
+    const char data[] = "hello\n";
+    off_t offset = 16;
+    size_t done = 0;
+    int failed = 0;
+    while (done < sizeof(data) - 1) {
+        ssize_t n = io_guard_pwrite(fd, data + done, sizeof(data) - 1 - done,
+                                    offset + (off_t)done, token);
+        if (n < 0 && errno == EINTR) {
+            continue;
+        }
+        if (n <= 0) {
+            failed = 1;
+            break;
+        }
+        done += (size_t)n;
+    }
+    if (io_guard_exchange_token(fd, token, 0) < 0) {
+        return 1;
+    }
+    if (close(fd) < 0) {
+        return 1;
+    }
+    return failed;
+}
+```
+
+#### SEE ALSO
 
 io_guard_write(), io_guard_mmap(), io_guard_exchange_token(),
 io_guard_set_error_level(), pwrite()
+
+#### COLOPHON
+
+This page is part of the C library user-space interface documentation.
+Information about the project can be found at (https://gitcode.com/openharmony/third_party_musl/blob/master/docs/).
