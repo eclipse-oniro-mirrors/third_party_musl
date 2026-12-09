@@ -107,18 +107,18 @@ errors; the returned level alone does not indicate success or failure.
 
 **ENOTSUP**: A vfork() child attempts to change the policy with a valid level.
 
-#### **ATTRIBUTES**
+#### ATTRIBUTES
 
 | Interface | Attribute | Value |
 | --------- | --------- | ----- |
 | io_guard_set_error_level() | Thread safety | MT-safe |
-| | Signal safety | Not guaranteed |
+| | Signal safety | Not Safe |
 
-#### **HISTORY**
+#### HISTORY
 
-       -- 2026
+       -- 2026, OpenHarmony 7.1.0.26
 
-#### **NOTES**
+#### NOTES
 
 This is a system-side inner API declared in `interfaces/inner_api/io_guard.h`,
 not a public NDK header. Functional support requires libc to be built with
@@ -145,11 +145,11 @@ tokens are unaffected. A vfork() child cannot change the shared policy.
 Disabling checking does not make it safe to close a tagged descriptor without
 first releasing its token: close() leaves the token behind.
 
-#### **CONFORMING TO**
+#### CONFORMING TO
 
 OpenHarmony extension; not specified by POSIX.
 
-#### **EXAMPLES**
+#### EXAMPLES
 
 ```c
 #include <errno.h>
@@ -167,7 +167,11 @@ int main(void)
 }
 ```
 
-#### **COLOPHON**
+#### SEE ALSO
+
+io_guard_get_error_level(), io_guard_write(), io_guard_exchange_token()
+
+#### COLOPHON
 
 This page is part of the C library user-space interface documentation.
 Information about the project can be found at (https://gitcode.com/openharmony/third_party_musl/blob/master/docs/).

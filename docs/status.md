@@ -15,6 +15,15 @@ https://gitcode.com/openharmony/interface_sdk_c/blob/master/third_party/musl/ndk
 新增以下接口专为musl_extended_function为true设计使用：
 - 新增`dlopen_enable_relative_path`: 进程级开启显式相对路径 dlopen；按 CWD 打开后经 `/proc/self/fd` 解析真实路径并做命名空间权限校验；开关不可关闭；特性仅随 `musl_extended_function=true` 的 L2 Linux 构建编译，未启用扩展功能时符号仍导出，调用为空操作、无副作用
 
+2026/11/9 interfaces/inner_api/io_guard.h
+新增以下系统侧内部接口（需启用 `musl_enable_io_guard` 且通过 `//third_party/musl:io_guard_inner` 接入，非公共 NDK 接口）：
+- 新增`io_guard_exchange_token`: 原子比较并替换文件描述符关联的 io_guard token
+- 新增`io_guard_get_error_level`: 查询进程级 io_guard 错误处理策略
+- 新增`io_guard_mmap`: 使用预期 io_guard token 校验后创建内存映射
+- 新增`io_guard_pwrite`: 使用预期 io_guard token 校验后在指定偏移位置写入数据
+- 新增`io_guard_set_error_level`: 设置进程级 io_guard 错误处理策略并返回旧策略
+- 新增`io_guard_write`: 使用预期 io_guard token 校验后向文件描述符写入数据
+
 2026/11/6 <stdlib.h>
 - 新增`initstate_r`: 使用指定种子和调用者提供的状态缓冲区初始化可重入伪随机数生成器
 - 新增`random_r`: 使用调用者提供的生成器状态生成伪随机数，并通过输出参数返回结果

@@ -47,9 +47,9 @@ a token. See io_guard_write() for the covered output paths.
 
 #### **PARAMETERS**
 
-**fd**: Descriptor number within the fdsan fd table range: 0 through the
-**RLIMIT_NOFILE** hard limit (32768 when the limit is infinite). It must refer
-to an open descriptor when **new_token** is nonzero.
+**fd**: Descriptor number within the fd table range (same range as fdsan: 0
+through the **RLIMIT_NOFILE** hard limit, 32768 when the limit is infinite). It
+must refer to an open descriptor when **new_token** is nonzero.
 
 **expected_token**: Expected current token, including 0 for an unowned descriptor.
 
@@ -63,30 +63,35 @@ On success, returns 0. On failure, returns -1 and sets errno.
 
 #### **ERRORS**
 
-**EBADF**: Descriptor number is negative or outside the fdsan fd table range,
-or **new_token** is nonzero and the descriptor is not open.
+**EBADF**: Descriptor number is negative or outside the fd table range (same
+range as fdsan: **RLIMIT_NOFILE** hard limit, 32768 when infinite), or
+**new_token** is nonzero and the descriptor is not open.
 
 **EINVAL**: Either token argument is **UINT64_MAX**.
 
 **EPERM**: The current token does not match **expected_token**. This remains a
 returned error even under **IO_GUARD_FATAL**; it does not abort the process.
+**EPERM** may also be returned when **expected_token** is nonzero,
+**new_token** is 0, and the overflow table for a high descriptor cannot be
+allocated (the token cannot be verified because the overflow table is
+unavailable).
 
 **ENOTSUP**: The caller is a vfork() child.
 
 Resource allocation failures may also be reported, such as **ENOMEM**.
 
-#### **ATTRIBUTES**
+#### ATTRIBUTES
 
 | Interface | Attribute | Value |
 | --------- | --------- | ----- |
 | io_guard_exchange_token() | Thread safety | MT-safe |
-| | Signal safety | Not guaranteed |
+| | Signal safety | Not Safe |
 
-#### **HISTORY**
+#### HISTORY
 
-       -- 2026
+       -- 2026, OpenHarmony 7.1.0.26
 
-#### **NOTES**
+#### NOTES
 
 This is a system-side inner API declared in `interfaces/inner_api/io_guard.h`,
 not a public NDK header. Functional support requires libc to be built with
@@ -123,11 +128,11 @@ is permitted only while exclusively controlling that descriptor number's lifetim
 io_guard tokens and fdsan tags are independent and can coexist. Release the
 io_guard token before closing through the existing fdsan owner's close operation.
 
-#### **CONFORMING TO**
+#### CONFORMING TO
 
 OpenHarmony extension; not specified by POSIX.
 
-#### **EXAMPLES**
+#### EXAMPLES
 
 ```c
 #include <fcntl.h>
@@ -154,7 +159,12 @@ int main(void)
 }
 ```
 
-#### **COLOPHON**
+#### SEE ALSO
+
+io_guard_write(), io_guard_pwrite(), io_guard_mmap(),
+io_guard_set_error_level(), io_guard_get_error_level()
+
+#### COLOPHON
 
 This page is part of the C library user-space interface documentation.
 Information about the project can be found at (https://gitcode.com/openharmony/third_party_musl/blob/master/docs/).

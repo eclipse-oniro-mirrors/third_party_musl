@@ -76,18 +76,18 @@ and sets errno. A FATAL mismatch does not return.
 Other errors are inherited from mmap(). Ownership validation precedes mapping
 argument validation and can therefore take precedence over underlying errors.
 
-#### **ATTRIBUTES**
+#### ATTRIBUTES
 
 | Interface | Attribute | Value |
 | --------- | --------- | ----- |
 | io_guard_mmap() | Thread safety | MT-safe |
-| | Signal safety | Not guaranteed |
+| | Signal safety | Not Safe |
 
-#### **HISTORY**
+#### HISTORY
 
-       -- 2026
+       -- 2026, OpenHarmony 7.1.0.26
 
-#### **NOTES**
+#### NOTES
 
 System-side inner API, not a public NDK interface. Requires musl_enable_io_guard;
 the declaration is visible only with IO_GUARD_ENABLE. GN callers can depend on
@@ -109,11 +109,80 @@ Callers must coordinate mapping lifetime, token transfer, and close/reuse.
 Releasing a token does not unmap memory. Stop access and unmap a writable mapping
 before transferring ownership when subsequent writes must be prevented.
 
-#### **CONFORMING TO**
+#### CONFORMING TO
 
 OpenHarmony extension; not specified by POSIX.
 
-#### **SEE ALSO**
+#### EXAMPLES
+
+```c
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <stdlib.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include "io_guard.h"
+
+int main(void)
+{
+    errno = 0;
+    (void)io_guard_set_error_level(IO_GUARD_BLOCK);
+    if (errno != 0) {
+        return 1;
+    }
+
+    long page = sysconf(_SC_PAGESIZE);
+    if (page <= 0) {
+        return 1;
+    }
+
+    char path[] = "/tmp/io_guard_mmap_XXXXXX";
+    int fd = mkstemp(path);
+    if (fd < 0) {
+        return 1;
+    }
+    (void)unlink(path);
+    if (ftruncate(fd, (off_t)page) < 0) {
+        (void)close(fd);
+        return 1;
+    }
+
+    uint64_t token = 123;
+    if (io_guard_exchange_token(fd, 0, token) < 0) {
+        return 1;
+    }
+
+    void *addr = io_guard_mmap(NULL, (size_t)page, PROT_READ | PROT_WRITE,
+                               MAP_SHARED, fd, 0, token);
+    if (addr == MAP_FAILED) {
+        if (io_guard_exchange_token(fd, token, 0) == 0) {
+            (void)close(fd);
+        }
+        return 1;
+    }
+
+    ((char *)addr)[0] = 'A';
+    int failed = msync(addr, (size_t)page, MS_SYNC) < 0;
+    /* Stop access and unmap before releasing the token. */
+    if (munmap(addr, (size_t)page) < 0) {
+        failed = 1;
+    }
+    if (io_guard_exchange_token(fd, token, 0) < 0) {
+        return 1;
+    }
+    if (close(fd) < 0) {
+        return 1;
+    }
+    return failed;
+}
+```
+
+#### SEE ALSO
 
 io_guard_write(), io_guard_pwrite(), io_guard_exchange_token(),
 io_guard_set_error_level(), mmap(), mprotect(), munmap(), msync()
+
+#### COLOPHON
+
+This page is part of the C library user-space interface documentation.
+Information about the project can be found at (https://gitcode.com/openharmony/third_party_musl/blob/master/docs/).
