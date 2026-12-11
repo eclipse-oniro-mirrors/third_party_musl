@@ -1208,4 +1208,136 @@ public final class MathFuncs {
         Remquo r = remquo(x, y);
         return new Remquo((float) r.rem, r.quo);
     }
+
+    // ------------------------------------------------------------------
+    // 反双曲函数：asinh / acosh / atanh（移植 musl 分段算法）
+    // ------------------------------------------------------------------
+
+    /**
+     * {@code double asinh(double x)}：反双曲正弦，移植 musl {@code src/math/asinh.c}
+     * 的分段算法（按 |x| 的量级分别使用 log、log(2x+1/(sqrt(x^2+1)+x))、log1p）。
+     * 符号随入参，{@code ±inf} 返回 {@code ±inf}，NaN 返回 NaN。
+     *
+     * @param x 输入值
+     * @return {@code asinh(x)}
+     */
+    public static double asinh(double x) {
+        long bits = Double.doubleToRawLongBits(x);
+        int e = (int) ((bits >>> 52) & 0x7ff);
+        boolean neg = (bits >>> 63) != 0;
+        x = Math.abs(x);
+        if (e >= 0x3ff + 26) {
+            /* |x| >= 0x1p26 或 inf/nan */
+            x = Math.log(x) + 0.693147180559945309417232121458176568;
+        } else if (e >= 0x3ff + 1) {
+            /* |x| >= 2 */
+            x = Math.log(2 * x + 1 / (Math.sqrt(x * x + 1) + x));
+        } else if (e >= 0x3ff - 26) {
+            /* |x| >= 0x1p-26，[0.125,0.5] 内最大约 1.6ulp 误差 */
+            x = Math.log1p(x + x * x / (Math.sqrt(x * x + 1) + 1));
+        }
+        /* |x| < 0x1p-26：结果即 |x|（无 fenv，略去 inexact 标志） */
+        return neg ? -x : x;
+    }
+
+    /**
+     * {@code double acosh(double x)}：反双曲余弦，移植 musl {@code src/math/acosh.c}
+     * 的分段算法。{@code x < 1} 为定义域错误返回 NaN（与 musl 域错误一致）。
+     *
+     * @param x 输入值
+     * @return {@code acosh(x)}
+     */
+    public static double acosh(double x) {
+        long bits = Double.doubleToRawLongBits(x);
+        int e = (int) ((bits >>> 52) & 0x7ff);
+        if (e < 0x3ff + 1) {
+            /* |x| < 2，[1,1.125] 内最大约 2ulp 误差；x<1 时结果为 NaN */
+            return Math.log1p(x - 1 + Math.sqrt((x - 1) * (x - 1) + 2 * (x - 1)));
+        }
+        if (e < 0x3ff + 26) {
+            /* |x| < 0x1p26 */
+            return Math.log(2 * x - 1 / (x + Math.sqrt(x * x - 1)));
+        }
+        /* |x| >= 0x1p26 或 nan */
+        return Math.log(x) + 0.693147180559945309417232121458176568;
+    }
+
+    /**
+     * {@code double atanh(double x)}：反双曲正切，移植 musl {@code src/math/atanh.c}
+     * 的分段算法。{@code |x| > 1} 返回 NaN，{@code |x| == 1} 返回 {@code ±inf}
+     * （与 musl 一致）；符号随入参。
+     *
+     * @param x 输入值
+     * @return {@code atanh(x)}
+     */
+    public static double atanh(double x) {
+        long bits = Double.doubleToRawLongBits(x);
+        int e = (int) ((bits >>> 52) & 0x7ff);
+        boolean neg = (bits >>> 63) != 0;
+        double y = Math.abs(x);
+        if (e < 0x3ff - 1) {
+            if (e >= 0x3ff - 32) {
+                /* |x| < 0.5，最大约 1.7ulp 误差 */
+                y = 0.5 * Math.log1p(2 * y + 2 * y * y / (1 - y));
+            }
+            /* 更小量级（|x| < 0x1p-32）结果即 y，略去下溢/inexact 标志 */
+        } else {
+            /* 避免 2*y 溢出 */
+            y = 0.5 * Math.log1p(2 * (y / (1 - y)));
+        }
+        return neg ? -y : y;
+    }
+
+    /** {@code float asinhf(float x)}：反双曲正弦（float）。 */
+    public static float asinhf(float x) {
+        return (float) asinh(x);
+    }
+
+    /** {@code float acoshf(float x)}：反双曲余弦（float）。 */
+    public static float acoshf(float x) {
+        return (float) acosh(x);
+    }
+
+    /** {@code float atanhf(float x)}：反双曲正切（float）。 */
+    public static float atanhf(float x) {
+        return (float) atanh(x);
+    }
+
+    // ------------------------------------------------------------------
+    // 同时求正弦与余弦：sincos / sincosf
+    // ------------------------------------------------------------------
+
+    /**
+     * Java 版 {@code sincos} 的返回值（C 通过两个出参指针返回正弦与余弦）。
+     */
+    public static final class Sincos {
+        /** 正弦值 {@code sin(x)}。 */
+        public final double sin;
+        /** 余弦值 {@code cos(x)}。 */
+        public final double cos;
+
+        private Sincos(double sin, double cos) {
+            this.sin = sin;
+            this.cos = cos;
+        }
+    }
+
+    /**
+     * {@code void sincos(double x, double *sin, double *cos)}：同时计算正弦与余弦，
+     * Java 版以返回 {@link Sincos} 代替出参。musl 合并计算仅为性能优化，此处分别委托
+     * {@link Math#sin(double)} / {@link Math#cos(double)}，IEEE-754 特殊值一致
+     * （Inf/NaN 时两者均为 NaN）。
+     *
+     * @param x 输入值
+     * @return 正弦与余弦
+     */
+    public static Sincos sincos(double x) {
+        return new Sincos(Math.sin(x), Math.cos(x));
+    }
+
+    /** {@code void sincosf(float x, float *sin, float *cos)}：同时求正弦/余弦（float）。 */
+    public static Sincos sincosf(float x) {
+        Sincos s = sincos(x);
+        return new Sincos((float) s.sin, (float) s.cos);
+    }
 }

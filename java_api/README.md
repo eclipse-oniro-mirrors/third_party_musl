@@ -27,7 +27,7 @@ C → Java 接口转换的探索与演示。
 
 因此规避了 `malloc`/`free`、`open`/`read`/`write`、`printf`、`errno` 等不适合直接映射的接口。
 
-## 接口清单与映射（共 287 个）
+## 接口清单与映射（共 307 个）
 
 ### StringFuncs —— `<string.h>` / `<strings.h>`（30 个）
 
@@ -192,6 +192,10 @@ C → Java 接口转换的探索与演示。
 | `double erfc(double)` | `erfc(double)` | `double` |
 | `double tgamma(double)` | `tgamma(double)` | `double`（Lanczos 近似 + 反射公式） |
 | `double lgamma(double)` | `lgamma(double)` | `double`（非正极点 → `+inf`） |
+| `double asinh(double)` | `asinh(double)` | `double`（移植 musl 分段算法，符号随入参） |
+| `double acosh(double)` | `acosh(double)` | `double`；`x<1` → `NaN`（域错误） |
+| `double atanh(double)` | `atanh(double)` | `double`；`|x|>1` → `NaN`，`|x|=1` → `±inf` |
+| `void sincos(double, double *, double *)` | `Sincos sincos(double)` | 出参 → 嵌套类 `Sincos {sin, cos}` |
 | `float sqrtf(float)` | `sqrtf(float)` | `float`（两次舍入） |
 | `float powf(float, float)` | `powf(float, float)` | `float` |
 | `float fabsf(float)` | `fabsf(float)` | `float` |
@@ -244,6 +248,27 @@ C → Java 接口转换的探索与演示。
 | `float frexpf(float, int *)` | `frexpf(float)` | 返回 `Frexp` |
 | `float modff(float, float *)` | `modff(float)` | 返回 `Modf` |
 | `float remquof(float, float, int *)` | `remquof(float, float)` | 返回 `Remquo` |
+| `float asinhf(float)` | `asinhf(float)` | `float`（复用 `asinh`） |
+| `float acoshf(float)` | `acoshf(float)` | `float`（复用 `acosh`） |
+| `float atanhf(float)` | `atanhf(float)` | `float`（复用 `atanh`） |
+| `void sincosf(float, float *, float *)` | `Sincos sincosf(float)` | 复用 `sincos`，分量收窄为 `float` |
+
+### BesselFuncs —— `<math.h>` Bessel 函数（12 个，对齐 musl `src/math/j0.c`、`j1.c`、`jn.c` 及 float 版 `j0f.c`、`j1f.c`、`jnf.c`）
+
+| C 接口 | Java 方法 | 返回类型映射 |
+|---|---|---|
+| `double j0(double)` | `j0(double)` | `double`；`j0(0)=1`，`j0(±inf)=0` |
+| `double j1(double)` | `j1(double)` | `double`；`j1(0)=0`，`j1(±inf)=0`（`j1(-inf)` 为 `+0`，musl 语义） |
+| `double jn(int, double)` | `jn(int, double)` | `double`；`n<=x` 前向递推，`n>x` 连分式后向递推，超大 `x` 渐近式 |
+| `double y0(double)` | `y0(double)` | `double`；`y0(0)=-inf`，`y0(x<0)=NaN` |
+| `double y1(double)` | `y1(double)` | `double`；`y1(0)=-inf`，`y1(x<0)=NaN` |
+| `double yn(int, double)` | `yn(int, double)` | `double`；`yn(n,0)=-inf`，`yn(n,x<0)=NaN` |
+| `float j0f(float)` | `j0f(float)` | `float`；`j0f(0)=1`，`j0f(±inf)=0` |
+| `float j1f(float)` | `j1f(float)` | `float`；`j1f(0)=0`，`j1f(±inf)=0`（`j1f(-inf)` 为 `+0`，musl 语义） |
+| `float jnf(int, float)` | `jnf(int, float)` | `float`；连分式门限 `1e4`、下溢缩放门限 `0x1p60` |
+| `float y0f(float)` | `y0f(float)` | `float`；`y0f(0)=-inf`，`y0f(x<0)=NaN` |
+| `float y1f(float)` | `y1f(float)` | `float`；`y1f(0)=-inf`，`y1f(x<0)=NaN` |
+| `float ynf(int, float)` | `ynf(int, float)` | `float`；全前向递推（无超大 x 渐近分支） |
 
 ### WcharFuncs —— `<wchar.h>`（31 个，对齐 musl `src/wchar/`）
 
@@ -416,6 +441,10 @@ C → Java 接口转换的探索与演示。
 | `erf/erfc` 精度 | musl 精确实现 | A&S 7.1.26 近似，绝对误差约 1.5e-7 |
 | `tgamma/lgamma` | musl 精确实现 | Lanczos 近似 + 反射公式；大正数可能溢出为 ±inf |
 | `remquo` 出参 | 通过指针返回商 | 返回嵌套类 `Remquo {rem, quo}` |
+| `asinh/acosh/atanh` | musl 分段实现，含 inexact/下溢 fenv 标志 | 移植同一分段算法（按 |x| 量级选 log/log1p）；无 fenv，略去 inexact 标志 |
+| `sincos` | 合并区间归约一次算 sin+cos（性能优化） | 分别委托 `Math.sin/cos` 后返回 `Sincos`，精度与特殊值一致 |
+| Bessel `j0/j1/jn/y0/y1/yn` | Sun/FreeBSD 系数表算法；`j1(-inf)` 等符号位由 `1/(x*x)` 决定 | 移植同一系数表与递推；`GET_HIGH_WORD/EXTRACT_WORDS` → `Double.doubleToRawLongBits`；保留 Sun 版权声明；`j1(-inf)` 返回 `+0`（musl 语义，glibc 为 `-0`） |
+| Bessel `float` 版（`j0f/...`） | fdlibm float 算法，递推逐级 float 舍入，存在数 ulp 固有误差（glibc 同源且误差不稳定，无法作为精确基准） | 逐级 float 算术移植（含 `jnf` 的 `1e4`/`0x1p60` 门限）；测试以 double 真值（对齐 glibc double）为准，容差 32 个 float ulp |
 | `strcpy/strcat` 返回 | 返回目标起始指针 | 返回写入/追加后长度（结尾下标） |
 | `wctype/wctrans` 句柄 | 不透明句柄类型 | 以类别/映射编码常量代替 |
 | `btowc/wctob` 特殊值 | `EOF`/`WEOF` | 越界输入返回 `-1` |
@@ -443,7 +472,8 @@ java_api/
 │   ├── misc/MiscFuncs.java         # ohos.musl.misc    strings.h：ffs/ffsl/ffsll（3 个，对齐 musl src/misc/）
 │   ├── stdlib/StdlibFuncs.java     # ohos.musl.stdlib  stdlib.h（17 个）
 │   ├── regex/RegexFuncs.java       # ohos.musl.regex   fnmatch.h（1 个，对齐 musl src/regex/）
-│   ├── math/MathFuncs.java         # ohos.musl.math    math.h（118 个）
+│   ├── math/MathFuncs.java         # ohos.musl.math    math.h（126 个）
+│   ├── math/BesselFuncs.java       # ohos.musl.math    math.h Bessel（6 个，对齐 musl src/math/j0.c/j1.c/jn.c）
 │   ├── wchar/WcharFuncs.java       # ohos.musl.wchar   wchar.h（31 个，对齐 musl src/wchar/）
 │   ├── inttypes/InttypesFuncs.java # ohos.musl.inttypes inttypes.h（4 个，对齐 musl src/inttypes/）
 │   ├── wctype/WctypeFuncs.java     # ohos.musl.wctype  wctype.h（19 个）
@@ -459,6 +489,7 @@ java_api/
     ├── stdlib/StdlibFuncsTest.java # ohos.musl.stdlib
     ├── regex/RegexFuncsTest.java   # ohos.musl.regex
     ├── math/MathFuncsTest.java     # ohos.musl.math
+    ├── math/BesselFuncsTest.java   # ohos.musl.math
     ├── wchar/WcharFuncsTest.java   # ohos.musl.wchar
     ├── inttypes/InttypesFuncsTest.java # ohos.musl.inttypes
     ├── wctype/WctypeFuncsTest.java # ohos.musl.wctype
@@ -502,6 +533,8 @@ java -cp out ohos.musl.TestRunner # 测试（全部通过时退出码为 0）
 == ComplexFuncsTest ==
   PASS
 == SearchFuncsTest ==
+  PASS
+== BesselFuncsTest ==
   PASS
 
 ALL TESTS PASSED

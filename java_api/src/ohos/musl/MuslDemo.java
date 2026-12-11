@@ -18,6 +18,7 @@ package ohos.musl;
 import ohos.musl.complex.ComplexFuncs;
 import ohos.musl.ctype.CtypeFuncs;
 import ohos.musl.inttypes.InttypesFuncs;
+import ohos.musl.math.BesselFuncs;
 import ohos.musl.math.MathFuncs;
 import ohos.musl.misc.MiscFuncs;
 import ohos.musl.search.SearchFuncs;
@@ -27,7 +28,7 @@ import ohos.musl.wchar.WcharFuncs;
 import ohos.musl.wctype.WctypeFuncs;
 
 /**
- * 演示 30 个 C 接口的 Java 版本（节选）。独立于现有编译流程：
+ * 演示 C 接口的 Java 版本（节选）。独立于现有编译流程：
  *
  * <pre>
  *   javac -d out src/ohos/musl/*.java
@@ -92,6 +93,27 @@ public final class MuslDemo {
         System.out.println("erf(1.0)                   = " + MathFuncs.erf(1.0));
         System.out.println("tgamma(5.0)                = " + MathFuncs.tgamma(5.0));
         System.out.println("fpclassify(-0.0)           = " + MathFuncs.fpclassify(-0.0));
+
+        // math.h 反双曲 / sincos
+        System.out.println("asinh(1.0)                 = " + MathFuncs.asinh(1.0));
+        System.out.println("acosh(2.0)                 = " + MathFuncs.acosh(2.0));
+        System.out.println("atanh(0.5)                 = " + MathFuncs.atanh(0.5));
+        System.out.println("sincos(1.0)                = sin " + MathFuncs.sincos(1.0).sin
+                + ", cos " + MathFuncs.sincos(1.0).cos);
+
+        // math.h Bessel 函数
+        System.out.println("j0(2.0)                    = " + BesselFuncs.j0(2.0));
+        System.out.println("j1(2.0)                    = " + BesselFuncs.j1(2.0));
+        System.out.println("jn(3,2.0)                  = " + BesselFuncs.jn(3, 2.0));
+        System.out.println("y0(2.0)                    = " + BesselFuncs.y0(2.0));
+        System.out.println("yn(2,3.0)                  = " + BesselFuncs.yn(2, 3.0));
+
+        // math.h Bessel 函数（float）
+        System.out.println("j0f(2.0f)                  = " + BesselFuncs.j0f(2.0f));
+        System.out.println("j1f(2.0f)                  = " + BesselFuncs.j1f(2.0f));
+        System.out.println("jnf(3,2.0f)                = " + BesselFuncs.jnf(3, 2.0f));
+        System.out.println("y0f(2.0f)                  = " + BesselFuncs.y0f(2.0f));
+        System.out.println("ynf(2,3.0f)                = " + BesselFuncs.ynf(2, 3.0f));
 
         // wctype.h
         System.out.println("iswctype('A', wctype(\"upper\")) = "

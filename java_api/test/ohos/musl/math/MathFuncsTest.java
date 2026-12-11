@@ -522,6 +522,66 @@ public final class MathFuncsTest {
         Assert.assertEquals((float) Math.log(24.0), MathFuncs.lgammaf(5.0f), 1e-4f, "lgammaf(5)");
     }
 
+    private static void testAsinhAcoshAtanh() {
+        Assert.assertEquals(0.0, MathFuncs.asinh(0.0), EPS, "asinh(0)");
+        Assert.assertEquals(0.48121182505960347, MathFuncs.asinh(0.5), EPS, "asinh(0.5)");
+        Assert.assertEquals(1.4436354751788103, MathFuncs.asinh(2.0), EPS, "asinh(2)");
+        Assert.assertEquals(5.298342365610589, MathFuncs.asinh(100.0), EPS, "asinh(100)");
+        Assert.assertEquals(-1.8184464592320668, MathFuncs.asinh(-3.0), EPS, "asinh(-3)");
+        Assert.assertEquals(1e-10, MathFuncs.asinh(1e-10), 1e-20, "asinh(1e-10) 小量级");
+        Assert.assertEquals(691.4686750787737, MathFuncs.asinh(1e300), 1e-9, "asinh(1e300) 大量级");
+        Assert.assertEquals(Double.POSITIVE_INFINITY, MathFuncs.asinh(Double.POSITIVE_INFINITY), EPS, "asinh(+inf)");
+        Assert.assertEquals(Double.NEGATIVE_INFINITY, MathFuncs.asinh(Double.NEGATIVE_INFINITY), EPS, "asinh(-inf)");
+        double asinhNegZero = MathFuncs.asinh(-0.0);
+        Assert.assertTrue(1.0 / asinhNegZero == Double.NEGATIVE_INFINITY, "asinh(-0) -> -0");
+        Assert.assertIsNaN(MathFuncs.asinh(Double.NaN), "asinh(NaN)");
+
+        Assert.assertEquals(0.0, MathFuncs.acosh(1.0), EPS, "acosh(1)");
+        Assert.assertEquals(0.9624236501192069, MathFuncs.acosh(1.5), EPS, "acosh(1.5)");
+        Assert.assertEquals(1.3169578969248168, MathFuncs.acosh(2.0), EPS, "acosh(2)");
+        Assert.assertEquals(2.9932228461263808, MathFuncs.acosh(10.0), EPS, "acosh(10)");
+        Assert.assertEquals(691.4686750787737, MathFuncs.acosh(1e300), 1e-9, "acosh(1e300) 大量级");
+        Assert.assertEquals(Double.POSITIVE_INFINITY, MathFuncs.acosh(Double.POSITIVE_INFINITY), EPS, "acosh(+inf)");
+        Assert.assertIsNaN(MathFuncs.acosh(0.5), "acosh(0.5<1) -> NaN");
+        Assert.assertIsNaN(MathFuncs.acosh(-1.0), "acosh(-1) -> NaN");
+        Assert.assertIsNaN(MathFuncs.acosh(Double.NaN), "acosh(NaN)");
+
+        Assert.assertEquals(0.0, MathFuncs.atanh(0.0), EPS, "atanh(0)");
+        Assert.assertEquals(0.5493061443340549, MathFuncs.atanh(0.5), EPS, "atanh(0.5)");
+        Assert.assertEquals(-0.5493061443340549, MathFuncs.atanh(-0.5), EPS, "atanh(-0.5)");
+        Assert.assertEquals(1.4722194895832204, MathFuncs.atanh(0.9), EPS, "atanh(0.9)");
+        Assert.assertEquals(1.0000000000333334e-05, MathFuncs.atanh(1e-5), 1e-17, "atanh(1e-5) 小量级");
+        Assert.assertEquals(Double.POSITIVE_INFINITY, MathFuncs.atanh(1.0), EPS, "atanh(1) -> +inf");
+        Assert.assertEquals(Double.NEGATIVE_INFINITY, MathFuncs.atanh(-1.0), EPS, "atanh(-1) -> -inf");
+        double atanhNegZero = MathFuncs.atanh(-0.0);
+        Assert.assertTrue(1.0 / atanhNegZero == Double.NEGATIVE_INFINITY, "atanh(-0) -> -0");
+        Assert.assertIsNaN(MathFuncs.atanh(2.0), "atanh(2) -> NaN");
+        Assert.assertIsNaN(MathFuncs.atanh(-2.0), "atanh(-2) -> NaN");
+        Assert.assertIsNaN(MathFuncs.atanh(Double.NaN), "atanh(NaN)");
+
+        Assert.assertEquals((float) MathFuncs.asinh(0.5), MathFuncs.asinhf(0.5f), 1e-7, "asinhf(0.5)");
+        Assert.assertEquals((float) MathFuncs.acosh(1.5), MathFuncs.acoshf(1.5f), 1e-7, "acoshf(1.5)");
+        Assert.assertEquals((float) MathFuncs.atanh(0.5), MathFuncs.atanhf(0.5f), 1e-7, "atanhf(0.5)");
+    }
+
+    private static void testSincos() {
+        MathFuncs.Sincos s = MathFuncs.sincos(1.0);
+        Assert.assertEquals(Math.sin(1.0), s.sin, EPS, "sincos(1).sin");
+        Assert.assertEquals(Math.cos(1.0), s.cos, EPS, "sincos(1).cos");
+        MathFuncs.Sincos zero = MathFuncs.sincos(0.0);
+        Assert.assertEquals(0.0, zero.sin, EPS, "sincos(0).sin");
+        Assert.assertEquals(1.0, zero.cos, EPS, "sincos(0).cos");
+        MathFuncs.Sincos inf = MathFuncs.sincos(Double.POSITIVE_INFINITY);
+        Assert.assertIsNaN(inf.sin, "sincos(+inf).sin -> NaN");
+        Assert.assertIsNaN(inf.cos, "sincos(+inf).cos -> NaN");
+        MathFuncs.Sincos nan = MathFuncs.sincos(Double.NaN);
+        Assert.assertIsNaN(nan.sin, "sincos(NaN).sin -> NaN");
+        Assert.assertIsNaN(nan.cos, "sincos(NaN).cos -> NaN");
+        MathFuncs.Sincos sf = MathFuncs.sincosf(1.0f);
+        Assert.assertEquals((float) Math.sin(1.0), sf.sin, 1e-7, "sincosf(1).sin");
+        Assert.assertEquals((float) Math.cos(1.0), sf.cos, 1e-7, "sincosf(1).cos");
+    }
+
     public static int run() {
         failures = 0;
         System.out.println("== MathFuncsTest ==");
@@ -554,6 +614,8 @@ public final class MathFuncsTest {
         check(MathFuncsTest::testSpecialFunctions);
         check(MathFuncsTest::testFrexpRoundTrip);
         check(MathFuncsTest::testModfRoundTrip);
+        check(MathFuncsTest::testAsinhAcoshAtanh);
+        check(MathFuncsTest::testSincos);
         System.out.println("  " + (failures == 0 ? "PASS" : failures + " FAILURE(S)"));
         return failures;
     }
