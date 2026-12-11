@@ -27,16 +27,42 @@ int __getpw_a(const char *name, uid_t uid, struct passwd *pw, char **buf, size_t
 
 	pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &cs);
 
-	f = fopen("/etc/passwd", "rbe");
 #ifdef MUSL_EXTERNAL_FUNCTION
-	if (!f) {
-		int saved_errno = errno;
-		f = fopen("/etc/passwd_factory", "rbe");
+	static const char *const paths[] = { "/etc/passwd", "/etc/passwd_ext" };
+	int src, orig_errno = errno, saved_errno = 0;
+
+	for (src = 0; src < 2; src++) {
+		f = fopen(paths[src], "rbe");
 		if (!f) {
-			errno = saved_errno;
+			if (!src) {
+				saved_errno = errno;
+			}
+			errno = orig_errno;
+			continue;
+		}
+		while (!(rv = __getpwent_a(f, pw, buf, size, res)) && *res) {
+			if ((name && !strcmp(name, (*res)->pw_name))
+			|| (!name && (*res)->pw_uid == uid)) {
+				break;
+			}
+		}
+		(void)fclose(f);
+		if (src && rv) {
+			/* ext 读错误：按未找到处理，不透传 */
+			rv = 0;
+			*res = 0;
+			errno = orig_errno;
+		}
+		if (*res || rv) {
+			break;
 		}
 	}
-#endif
+	if (!*res && saved_errno) {
+		rv = saved_errno;
+		goto done;
+	}
+#else
+	f = fopen("/etc/passwd", "rbe");
 	if (!f) {
 		rv = errno;
 		goto done;
@@ -48,6 +74,7 @@ int __getpw_a(const char *name, uid_t uid, struct passwd *pw, char **buf, size_t
 			break;
 	}
 	fclose(f);
+#endif
 
 	if (!*res && (rv == 0 || rv == ENOENT || rv == ENOTDIR)) {
 		int32_t req = name ? GETPWBYNAME : GETPWBYUID;

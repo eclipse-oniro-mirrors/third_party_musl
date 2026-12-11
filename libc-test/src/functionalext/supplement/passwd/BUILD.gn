@@ -11,6 +11,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import("../../../../../musl_config.gni")
 import("../../../../test_template.gni")
 import("test_src_functionalext_supplement_passwd.gni")
 
@@ -20,10 +21,27 @@ foreach(s, functionalext_supplement_passwd_test) {
   }
 }
 
+if (musl_extended_function) {
+  test_unittest("passwd_ext_fallback") {
+    target_dir = "functionalext/supplement/passwd"
+    musl_unit_test_flag = true
+  }
+} else {
+  test_unittest("passwd_ext_unchanged") {
+    target_dir = "functionalext/supplement/passwd"
+    musl_unit_test_flag = true
+  }
+}
+
 group("functionalext_supplement_passwd_test") {
   testonly = true
   deps = []
   foreach(s, functionalext_supplement_passwd_test) {
     deps += [ ":${s}" ]
+  }
+  if (musl_extended_function) {
+    deps += [ ":passwd_ext_fallback" ]
+  } else {
+    deps += [ ":passwd_ext_unchanged" ]
   }
 }

@@ -43,16 +43,81 @@ int getgrouplist(const char *user, gid_t gid, gid_t *groups, int *ngroups)
 	}
 	fclose(f);
 
-	f = fopen("/etc/group", "rbe");
 #ifdef MUSL_EXTERNAL_FUNCTION
-	if (!f) {
-		int saved_errno = errno;
-		f = fopen("/etc/group_factory", "rbe");
+	static const char *const paths[] = { "/etc/group", "/etc/group_ext" };
+	int src, matched = 0, saved_errno = 0, orig_errno = errno;
+
+	for (src = 0; src < 2; src++) {
+		ssize_t n_before = n;
+		gid_t *groups_before = groups;
+		uint32_t *nscd_backup = 0;
+
+		f = fopen(paths[src], "rbe");
 		if (!f) {
-			errno = saved_errno;
+			if (!src) {
+				saved_errno = errno;
+			}
+			errno = orig_errno;
+			continue;
+		}
+		if (src && nscdbuf && resp[INITGRNGRPS] > 0) {
+			size_t nbytes = (size_t)resp[INITGRNGRPS] * sizeof(*nscdbuf);
+			nscd_backup = malloc(nbytes);
+			if (!nscd_backup) {
+				(void)fclose(f);
+				f = 0;
+				errno = orig_errno;
+				break;
+			}
+			(void)memcpy(nscd_backup, nscdbuf, nbytes);
+		}
+		while (!(rv = __getgrent_a(f, &gr, &buf, &size, &mem, &nmem, &res)) && res) {
+			if (nscdbuf) {
+				for (i = 0; i < resp[INITGRNGRPS]; i++) {
+					if (nscdbuf[i] == gr.gr_gid) {
+						nscdbuf[i] = gid;
+					}
+				}
+			}
+			for (i = 0; gr.gr_mem[i] && strcmp(user, gr.gr_mem[i]); i++) {
+			}
+			if (!gr.gr_mem[i]) {
+				continue;
+			}
+			matched = 1;
+			if (++n <= nlim) {
+				*groups++ = gr.gr_gid;
+			}
+		}
+		(void)fclose(f);
+		f = 0;
+		if (rv) {
+			if (!src) {
+				errno = rv;
+				goto cleanup;
+			}
+			n = n_before;
+			groups = groups_before;
+			matched = 0;
+			if (nscd_backup) {
+				(void)memcpy(nscdbuf, nscd_backup,
+					(size_t)resp[INITGRNGRPS] * sizeof(*nscdbuf));
+				free(nscd_backup);
+			}
+			errno = orig_errno;
+			break;
+		}
+		free(nscd_backup);
+		if (matched) {
+			break;
 		}
 	}
-#endif
+	if (!matched && saved_errno && saved_errno != ENOENT && saved_errno != ENOTDIR) {
+		errno = saved_errno;
+		goto cleanup;
+	}
+#else
+	f = fopen("/etc/group", "rbe");
 	if (!f && errno != ENOENT && errno != ENOTDIR)
 		goto cleanup;
 
@@ -71,6 +136,7 @@ int getgrouplist(const char *user, gid_t gid, gid_t *groups, int *ngroups)
 			goto cleanup;
 		}
 	}
+#endif
 	if (nscdbuf) {
 		for(i=0; i < resp[INITGRNGRPS]; i++) {
 			if (nscdbuf[i] != gid)
