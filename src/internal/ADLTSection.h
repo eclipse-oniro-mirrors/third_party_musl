@@ -119,12 +119,20 @@ typedef struct {
   adlt_cross_section_ref_t sharedLocalSymbolIndex;
   adlt_cross_section_ref_t sharedGlobalSymbolIndex;
   adlt_section_entry_array_t sections;          // section info array (adlt_section_entry_t array)
-  adlt_blob_rel_array_t relaDynIndx;  // .rela.dyn dependent indexes, raw list
+  adlt_blob_rel_array_t relaDynIndx;  // v1.6: this member's slice {offset,size}
+                                      // into the packed .rela.dyn section
+                                      // contents (bytes from section start)
   adlt_blob_rel_array_t relaPltIndx;  // .rela.plt dependent indexes, raw list
-  adlt_blob_rel_array_t relrDynIndx;  // .relr.dyn dependent indexes, raw list
+  adlt_blob_rel_array_t relrDynIndx;  // v1.6: this member's slice {offset,size}
+                                      // into the .relr.dyn section contents
+                                      // (bytes from section start)
   adlt_secindex_t ehFrameHdrSecIndex; // .eh_frame_hdr index
   adlt_blob_array_t
       chunkArray; // chunk array (for merged sections); offset and size in blob
+    // v1.6: APS2 decoder start state for this member's .rela.dyn slice
+  Elf64_Addr relaDynStartOffset;  // r_offset accumulator at slice start
+  Elf64_Xword relaDynStartAddend; // r_addend accumulator at slice start
+  Elf64_Xword relaDynCount;       // relocations encoded in the slice
 } adlt_psod_t;
  
 typedef struct {
@@ -149,7 +157,7 @@ typedef struct {
  
 static const char adltBlobStartMark[4] = {0xA, 0xD, 0x1, 0x7};
  
-static const adlt_semver_t adltSchemaVersion = {1, 5, 2};
+static const adlt_semver_t adltSchemaVersion = {1, 6, 0};
  
 #ifdef __cplusplus
 } // namespace adlt
