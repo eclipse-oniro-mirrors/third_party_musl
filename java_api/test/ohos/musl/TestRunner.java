@@ -19,6 +19,7 @@ import ohos.musl.complex.ComplexFuncsTest;
 import ohos.musl.ctype.CtypeFuncsTest;
 import ohos.musl.inttypes.InttypesFuncsTest;
 import ohos.musl.search.SearchFuncsTest;
+import ohos.musl.math.BesselFuncsTest;
 import ohos.musl.math.MathFuncsTest;
 import ohos.musl.misc.MiscFuncsTest;
 import ohos.musl.regex.RegexFuncsTest;
@@ -54,6 +55,7 @@ public final class TestRunner {
         total += WctypeFuncsTest.run();
         total += ComplexFuncsTest.run();
         total += SearchFuncsTest.run();
+        total += BesselFuncsTest.run();
 
         System.out.println();
         if (total == 0) {
