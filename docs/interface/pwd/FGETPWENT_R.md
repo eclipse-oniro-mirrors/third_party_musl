@@ -9,6 +9,7 @@
 #### **SYNOPSIS**
 
 ```c
+#define _GNU_SOURCE 1
 #include <pwd.h>
 #include <stdio.h>
 
@@ -18,31 +19,25 @@ int fgetpwent_r(FILE *f, struct passwd *pw, char *buf, size_t size,
 
 #### **DESCRIPTION**
 
-​The fgetpwent_r() function reads the next passwd entry from the caller-provided stream f and stores the result in the caller-provided struct passwd pointed to by pw.
+`fgetpwent_r()` reads the next valid passwd entry from the caller's stream `f` into the `struct passwd` at `pw`. Define `_GNU_SOURCE` before including `<pwd.h>` to expose the declaration on OpenHarmony.
 
-Unlike getpwent_r(), this function does not use the shared system passwd database cursor. Instead, it reads directly from the FILE stream supplied by the caller, allowing the caller to control which file is being read and at what position. This makes the function independent of the internal /etc/passwd and (when `MUSL_EXTERNAL_FUNCTION` is enabled) /etc/passwd_ext cursor state (and does not perform /etc/passwd_ext fallback), and suitable for reading passwd-format data from arbitrary sources.
+The caller controls the stream and its position. This function neither advances the shared `getpwent_r()` cursor nor opens `/etc/passwd_ext`, even when libc is built with `MUSL_EXTERNAL_FUNCTION`.
 
 Each line in the stream is expected to follow the passwd file format, containing the username, password placeholder, UID, GID, GECOS field, home directory, and login shell, separated by colons.
 
-The caller must supply a buffer buf of size bytes. The function copies the parsed line content into this buffer, and the string fields of pw (pw_name, pw_passwd, pw_gecos, pw_dir, pw_shell) are adjusted to point into buf. The result pointer *res is set to pw on success.
-
-When the end of the stream is reached, the function returns ENOENT and sets *res to NULL.
-
-This function does not use any internal locks or shared cursor state. The caller is responsible for ensuring that the stream is not accessed concurrently by other threads.
+The caller supplies `size` bytes in `buf` for the parsed line. The string fields `pw_name`, `pw_passwd`, `pw_gecos`, `pw_dir` and `pw_shell` point into this buffer. Keep `buf` intact while using the entry.
 
 #### **RETURN VALUE**
 
-​On success, fgetpwent_r() returns 0 and sets *res to point to pw.
+On success, `fgetpwent_r()` returns 0 and sets `*res` to `pw`.
 
-When the end of the stream is reached, it returns ENOENT and sets *res to NULL.
-
-When the supplied buffer is too small to hold the result, it returns ERANGE and sets *res to NULL. The entry has already been consumed; retrying will read the next entry, not the same one.
+The function returns `ENOENT` at end of stream, `ERANGE` for an insufficient buffer, or the error number for a read or allocation failure. On every nonzero return, OpenHarmony sets `*res` to NULL and `errno` to the return value.
 
 #### **ERRORS**
 
-**ENOENT**: The end of the stream has been reached.
+**ENOENT**　The end of the stream has been reached.
 
-**ERANGE**: The supplied buffer buf is too small to hold the result. The entry has been consumed and cannot be retried.
+**ERANGE**　The supplied buffer is too small. The stream has already advanced past the entry. To retry on a seekable stream, save the position before the call and restore it before using a larger buffer.
 
 #### ATTRIBUTES
 
@@ -53,16 +48,30 @@ When the supplied buffer is too small to hold the result, it returns ERANGE and 
 
 The function itself does not use shared internal state. Thread safety depends on the caller not concurrently accessing the same FILE stream from multiple threads without external synchronization.
 
+#### HISTORY
+
+OpenHarmony added `fgetpwent_r()` in October 2026.
+
+#### **CONFORMING TO**
+
+OpenHarmony provides the GNU-compatible form of `fgetpwent_r()`. POSIX.1-2008 does not specify this interface.
+
 #### EXAMPLES
 
 ```c
+#define _GNU_SOURCE 1
+#include <errno.h>
 #include <pwd.h>
 #include <stdio.h>
+#include <string.h>
 
 int main(void)
 {
     FILE *f = fopen("/etc/passwd", "r");
-    if (!f) return 1;
+    if (!f) {
+        perror("/etc/passwd");
+        return 1;
+    }
 
     struct passwd pw;
     struct passwd *res;
@@ -70,12 +79,19 @@ int main(void)
     int rv;
 
     while ((rv = fgetpwent_r(f, &pw, buf, sizeof(buf), &res)) == 0) {
-        if (res)
-            printf("user: %s, uid: %d, shell: %s\n",
-                   res->pw_name, res->pw_uid, res->pw_shell);
+        printf("user: %s, uid: %d, shell: %s\n",
+               res->pw_name, res->pw_uid, res->pw_shell);
     }
-    fclose(f);
-    return 0;
+    int status = 0;
+    if (rv != ENOENT) {
+        fprintf(stderr, "fgetpwent_r failed (%s)\n", strerror(rv));
+        status = 1;
+    }
+    if (fclose(f) == EOF) {
+        perror("fclose");
+        status = 1;
+    }
+    return status;
 }
 ```
 

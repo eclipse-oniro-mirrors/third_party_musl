@@ -9,6 +9,7 @@
 #### **SYNOPSIS**
 
 ```c
+#define _GNU_SOURCE 1
 #include <pwd.h>
 
 int getpwent_r(struct passwd *pw, char *buf, size_t size, struct passwd **res);
@@ -16,58 +17,59 @@ int getpwent_r(struct passwd *pw, char *buf, size_t size, struct passwd **res);
 
 #### **DESCRIPTION**
 
-​The getpwent_r() function sequentially enumerates the passwd database, returning one entry per call. Each successful call fills the caller-provided struct passwd pointed to by pw with the next passwd entry.
+`getpwent_r()` reads the next valid user entry into the caller's `struct passwd` at `pw`. It skips malformed lines. The caller supplies `size` bytes in `buf` for the parsed line. The string fields `pw_name`, `pw_passwd`, `pw_gecos`, `pw_dir` and `pw_shell` point into this buffer. Keep `buf` intact while using the entry.
 
-When compiled with `MUSL_EXTERNAL_FUNCTION` (`musl_extended_function = true`), the passwd database is read sequentially from /etc/passwd first and then /etc/passwd_ext at runtime; when `MUSL_EXTERNAL_FUNCTION` is not defined, the upstream musl behavior is preserved unchanged and only /etc/passwd is read. Under `MUSL_EXTERNAL_FUNCTION`, on the first call, or when the internal file pointer (f) is not yet open, the function attempts to open /etc/passwd for reading; if /etc/passwd cannot be opened, it saves that fopen error code and falls back to opening /etc/passwd_ext (preserving the caller's errno if /etc/passwd_ext opens). Each line in either file represents a user account entry containing the username, password placeholder, UID, GID, GECOS field, home directory, and login shell.
+OpenHarmony declares `getpwent_r()` when `_GNU_SOURCE` or `_XOPEN_SOURCE` is defined before including `<pwd.h>`.
 
-The caller must supply a buffer buf of size bytes. The function copies the parsed line content into this buffer, and the string fields of pw (pw_name, pw_passwd, pw_gecos, pw_dir, pw_shell) are adjusted to point into buf. The result pointer *res is set to pw on success.
+By default, enumeration reads only `/etc/passwd`. When OpenHarmony libc is built with `musl_extended_function = true` (`MUSL_EXTERNAL_FUNCTION`), enumeration also uses `/etc/passwd_ext`.
 
-The function shares an internal file cursor (f) and fallback phase flag (pwent_src) with the non-reentrant getpwent() and setpwent()/endpwent() functions. The reentrant getpwent_r() protects these shared states with an internal lock (pwent_lock) so that concurrent calls to getpwent_r() are serialized. The non-reentrant getpwent(), setpwent(), endpwent(), and getpwuid()/getpwnam() do not acquire this lock and are not thread-safe.
+- After reaching the end of `/etc/passwd`, the function continues with `/etc/passwd_ext`, even if the primary file was empty or contained only malformed lines. It preserves file order and returns duplicate entries.
+- If `/etc/passwd` cannot be opened, the function tries `/etc/passwd_ext` immediately. If the extension file cannot supply a first entry, the function returns `ENOENT` and resets the cursor. The next call tries the primary file again.
+- A read or allocation error on `/etc/passwd` returns the underlying error code without switching files. A read or allocation error on `/etc/passwd_ext` ends enumeration with `ENOENT`. A small caller buffer is handled separately on both files (see `ERANGE` below).
 
-The setpwent() function (defined in getpwent.c) closes the shared file pointer (f) and resets the fallback phase flag (pwent_src), causing subsequent getpwent_r() calls to restart enumeration from /etc/passwd (falling back to /etc/passwd_ext if /etc/passwd cannot be opened). endpwent() is a weak alias of setpwent() and has the same effect.
+`setpwent()` and `endpwent()` close the active stream and reset the shared cursor. The next call starts with `/etc/passwd`. If the primary file opened successfully or the extension file supplied an entry, reaching the end leaves the cursor at EOF until it is reset.
 
-When the end of /etc/passwd is reached without a read error after /etc/passwd opened cleanly (including when /etc/passwd is empty or contains only malformed lines), getpwent_r() closes /etc/passwd, opens /etc/passwd_ext, updates the saved file offset for ERANGE retries, and continues returning entries sequentially from /etc/passwd_ext without deduplicating entries across the two files.
-
-If /etc/passwd could not be opened and the initial read from /etc/passwd_ext succeeds in returning an entry, the primary open error is ignored; otherwise—if /etc/passwd_ext cannot be opened, encounters a read error, or yields no valid entries on the initial read—getpwent_r() closes the stream (if open), resets the shared state (f and pwent_src), sets *res to NULL, sets errno to ENOENT, and returns ENOENT.
-
-If /etc/passwd opened cleanly and a read error occurs while reading /etc/passwd, getpwent_r() does not switch sources; it sets *res to NULL, sets errno to the error code, and returns that error code. A read error on /etc/passwd_ext is treated as end of enumeration: getpwent_r() returns ENOENT, and subsequent calls keep returning ENOENT until setpwent()/endpwent().
-
-When /etc/passwd opened cleanly and /etc/passwd_ext cannot be opened after /etc/passwd reaches EOF, when the end of /etc/passwd_ext is reached after an earlier entry was returned, or when /etc/passwd cannot be opened and /etc/passwd_ext cannot supply an initial entry, getpwent_r() sets *res to NULL, sets errno to ENOENT, and returns ENOENT.
-
-This function is the reentrant counterpart of getpwent(). While it does not store the result in static storage, the file cursor and fallback phase flag are shared static state. Access to this shared state from getpwent_r() is protected by pwent_lock.
+> **WARNING** Check the return value of `getpwent_r()` directly. OpenHarmony sets `errno` to every nonzero return value, including `ENOENT` and `ERANGE`. On glibc, `errno` can differ from the return value at the end of enumeration. A successful call can leave an earlier `errno` value in place.
 
 #### **RETURN VALUE**
 
-​On success, getpwent_r() returns 0 and sets *res to point to pw.
+On success, `getpwent_r()` returns 0 and sets `*res` to `pw`.
 
-When all entries in /etc/passwd and (if present) /etc/passwd_ext have been enumerated, when a read error occurs on /etc/passwd_ext, or when /etc/passwd cannot be opened and /etc/passwd_ext cannot be opened, fails on the initial read, or yields no valid entries on the initial read, it returns ENOENT, sets errno to ENOENT, and sets *res to NULL.
-
-When the supplied buffer is too small to hold the result, it returns ERANGE and sets *res to NULL, restoring the file position in the active file (/etc/passwd or /etc/passwd_ext) so the caller can retry with a larger buffer.
-
-On other errors (such as ESPIPE, or stream read errors from /etc/passwd), it returns the non-zero error code, sets errno to that value, and sets *res to NULL.
+The function returns `ENOENT` at the end of enumeration, when `/etc/passwd` cannot be opened and no extension entry is available, or when a read or allocation error occurs on `/etc/passwd_ext`. Other failures return the corresponding error number. On every nonzero return, the function sets `*res` to NULL and `errno` to the return value.
 
 #### **ERRORS**
 
-**ENOENT**: The end of /etc/passwd (and /etc/passwd_ext, if present) has been reached, or /etc/passwd could not be opened and /etc/passwd_ext could not provide an initial entry.
+**ENOENT**　Enumeration has ended or no entry is available. This result alone cannot distinguish normal end of file from an unavailable or unreadable extension file.
 
-**ERANGE**: The supplied buffer buf is too small to hold the result. Increase size and retry.
+**ERANGE**　The supplied buffer is too small. The function restored the position in the active file. Increase `size` and retry before another call advances the cursor.
 
-**ESPIPE**: The file position could not be saved or restored during an ERANGE retry, making it impossible to re-read the current entry.
+**ESPIPE**　The buffer was too small and the function could not save or restore the file position. Retrying may skip the entry.
 
 #### ATTRIBUTES
 
-| Interface | Attribute     | Value          |
-| --------- | ------------- | -------------- |
-| getpwent_r() | Thread safety | MT-Safe (serialized, only within _r variants) |
-|             | Signal safety | Not Safe       |
+| Interface | Attribute | Value |
+| --------- | --------- | ----- |
+| getpwent_r() | Thread safety | MT-Safe (serialized calls to getpwent_r()) |
+| | Signal safety | Not Safe |
 
-Although the function is reentrant in terms of result storage, the file cursor and fallback phase flag are shared internal state. Concurrent calls to getpwent_r() are serialized via an internal lock. The non-reentrant getpwent(), setpwent(), getpwuid(), and getpwnam() do not use the lock and are not thread-safe. These functions share static state (file pointer, fallback phase flag, and—for the non-reentrant functions—line buffer and passwd struct). Mixing any of getpwent(), getpwuid(), getpwnam(), setpwent() with getpwent_r() is strictly prohibited, as it will cause unpredictable results due to unsynchronized access to shared state.
+Concurrent calls to `getpwent_r()` with separate result buffers advance one shared cursor. Each thread receives part of the sequence. Synchronize calls to `getpwent()`, `setpwent()` and `endpwent()` with enumeration because they access the same cursor without taking the lock used by `getpwent_r()`.
+
+#### HISTORY
+
+OpenHarmony added `getpwent_r()` in October 2026. In December 2026, builds with extended functions enabled began reading `/etc/passwd_ext` after the primary file reaches EOF.
+
+#### **CONFORMING TO**
+
+OpenHarmony provides the GNU-compatible form of `getpwent_r()`. POSIX.1-2008 does not specify this interface. The optional `/etc/passwd_ext` fallback is an OpenHarmony extension.
 
 #### EXAMPLES
 
 ```c
+#define _GNU_SOURCE 1
+#include <errno.h>
 #include <pwd.h>
 #include <stdio.h>
+#include <string.h>
 
 int main(void)
 {
@@ -76,10 +78,15 @@ int main(void)
     char buf[1024];
     int rv;
 
+    setpwent();
     while ((rv = getpwent_r(&pw, buf, sizeof(buf), &res)) == 0) {
-        if (res)
-            printf("user: %s, uid: %d, home: %s\n",
-                   res->pw_name, res->pw_uid, res->pw_dir);
+        printf("user: %s, uid: %d, home: %s\n",
+               res->pw_name, res->pw_uid, res->pw_dir);
+    }
+    endpwent();
+    if (rv != ENOENT) {
+        fprintf(stderr, "getpwent_r failed (%s)\n", strerror(rv));
+        return 1;
     }
     return 0;
 }
