@@ -1,7 +1,7 @@
 #include <pwd.h>
 #define T(t) (t*)0;
 #define F(t,n) {t *y = &x.n;}
-static void f()
+static void f(void)
 {
 T(gid_t)
 T(uid_t)
@@ -9,8 +9,10 @@ T(size_t)
 {
 struct passwd x;
 F(char*,pw_name)
+F(char*,pw_passwd)
 F(uid_t,pw_uid)
 F(gid_t,pw_gid)
+F(char*,pw_gecos)
 F(char*,pw_dir)
 F(char*,pw_shell)
 }
@@ -18,9 +20,12 @@ F(char*,pw_shell)
 {int(*p)(const char*,struct passwd*,char*,size_t,struct passwd**) = getpwnam_r;}
 {struct passwd*(*p)(uid_t) = getpwuid;}
 {int(*p)(uid_t,struct passwd*,char*,size_t,struct passwd**) = getpwuid_r;}
-#ifdef _XOPEN_SOURCE
+#if defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE)
 {void(*p)(void) = endpwent;}
 {struct passwd*(*p)(void) = getpwent;}
 {void(*p)(void) = setpwent;}
+#endif
+#if defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE)
+{int(*p)(struct passwd*,char*,size_t,struct passwd**) = getpwent_r;}
 #endif
 }

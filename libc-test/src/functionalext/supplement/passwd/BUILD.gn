@@ -21,6 +21,11 @@ foreach(s, functionalext_supplement_passwd_test) {
   }
 }
 
+test_unittest("passwd_ext_scenarios") {
+  target_dir = "functionalext/supplement/passwd"
+  musl_unit_test_flag = true
+}
+
 if (musl_extended_function) {
   test_unittest("passwd_ext_fallback") {
     target_dir = "functionalext/supplement/passwd"
@@ -35,7 +40,7 @@ if (musl_extended_function) {
 
 group("functionalext_supplement_passwd_test") {
   testonly = true
-  deps = []
+  deps = [ ":passwd_ext_scenarios" ]
   foreach(s, functionalext_supplement_passwd_test) {
     deps += [ ":${s}" ]
   }

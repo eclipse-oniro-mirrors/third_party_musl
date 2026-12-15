@@ -4,7 +4,11 @@ ohos_executable("main") {
   subsystem_name = "musl"
   part_name = "libc-test"
 
-  sources = [ "main.c" ]
+  sources = [
+    "grp.c",
+    "main.c",
+    "pwd.c",
+  ]
 
   configs = [ ":config_main" ]
 

@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-/* 验证全设备生效的 ext 回退行为 */
+/* 验证启用 MUSL_EXTERNAL_FUNCTION 时的 ext 回退行为 */
 #include "passwd_ext_test_common.h"
 
 static void passwd_query_first_ok_001(void)
@@ -150,6 +150,10 @@ static void passwd_query_errno_restore_004(void)
     if (Prepare(test, &o)) {
         CheckMissing(test, &o, ELOOP);
         CheckRc(test, &o, ELOOP);
+    }
+    o = Run(root, OP_PWNAM, "normal", 0);
+    if (Prepare(test, &o)) {
+        CheckMissing(test, &o, ELOOP);
     }
     SandboxDestroy(root);
 }
@@ -342,6 +346,11 @@ static void group_query_both_fail_011(void)
         CheckMissing(test, &o, ENOENT);
     }
     o = Run(root, OP_GRGIDR, NULL, NORMAL_GID);
+    if (Prepare(test, &o)) {
+        CheckMissing(test, &o, ENOENT);
+        CheckRc(test, &o, ENOENT);
+    }
+    o = Run(root, OP_GRNAMR, "gnormal", 0);
     if (Prepare(test, &o)) {
         CheckMissing(test, &o, ENOENT);
         CheckRc(test, &o, ENOENT);

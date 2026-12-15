@@ -9,6 +9,7 @@
 #### **SYNOPSIS**
 
 ```c
+#define _GNU_SOURCE 1
 #include <grp.h>
 
 int getgrent_r(struct group *gr, char *buf, size_t size, struct group **res);
@@ -16,60 +17,59 @@ int getgrent_r(struct group *gr, char *buf, size_t size, struct group **res);
 
 #### **DESCRIPTION**
 
-​The getgrent_r() function sequentially enumerates the group database, returning one entry per call. Each successful call fills the caller-provided struct group pointed to by gr with the next group entry.
+`getgrent_r()` reads the next valid group entry into the caller's `struct group` at `gr`. It skips malformed lines. The caller supplies `size` bytes in `buf` for the group name, password field, member names and the NULL-terminated `gr_mem` pointer array. The required space depends on the length of the line and the number of members. Keep `buf` intact while using the entry.
 
-When compiled with `MUSL_EXTERNAL_FUNCTION` (`musl_extended_function = true`), the group database is read sequentially from /etc/group first and then /etc/group_ext at runtime; when `MUSL_EXTERNAL_FUNCTION` is not defined, the upstream musl behavior is preserved unchanged and only /etc/group is read. Under `MUSL_EXTERNAL_FUNCTION`, on the first call, or when the internal file pointer (f) is not yet open, the function attempts to open /etc/group for reading; if /etc/group cannot be opened, it saves that fopen error code and falls back to opening /etc/group_ext (preserving the caller's errno if /etc/group_ext opens). Each line in either file represents a group entry containing the group name, password placeholder, GID, and a comma-separated list of member usernames.
+OpenHarmony declares `getgrent_r()` when `_GNU_SOURCE` or `_XOPEN_SOURCE` is defined before including `<grp.h>`.
 
-The caller must supply a buffer buf of size bytes. The function copies the parsed line content and the member pointer array into this buffer. The string fields of gr (gr_name, gr_passwd) and the member array (gr_mem) are adjusted to point into buf. The result pointer *res is set to gr on success.
+By default, enumeration reads only `/etc/group`. When OpenHarmony libc is built with `musl_extended_function = true` (`MUSL_EXTERNAL_FUNCTION`), enumeration also uses `/etc/group_ext`.
 
-The buffer must be large enough to hold both the line data and the member pointer array. The required size depends on the number of members in the group entry.
+- After reaching the end of `/etc/group`, the function continues with `/etc/group_ext`, even if the primary file was empty or contained only malformed lines. It preserves file order and returns duplicate entries.
+- If `/etc/group` cannot be opened, the function tries `/etc/group_ext` immediately. If the extension file cannot supply a first entry, the function returns `ENOENT` and resets the cursor. The next call tries the primary file again.
+- A read or allocation error on `/etc/group` returns the underlying error code without switching files. A read or allocation error on `/etc/group_ext` ends enumeration with `ENOENT`. A small caller buffer is handled separately on both files (see `ERANGE` below).
 
-The function shares an internal file cursor (f) and fallback phase flag (grent_src) with the non-reentrant getgrent() and setgrent()/endgrent() functions. The reentrant getgrent_r() protects these shared states with an internal lock (grent_lock) so that concurrent calls to getgrent_r() are serialized. The non-reentrant getgrent(), setgrent(), endgrent(), and getgrgid()/getgrnam() do not acquire this lock and are not thread-safe.
+`setgrent()` and `endgrent()` close the active stream and reset the shared cursor. The next call starts with `/etc/group`. If the primary file opened successfully or the extension file supplied an entry, reaching the end leaves the cursor at EOF until it is reset.
 
-The setgrent() function (defined in getgrent.c) closes the shared file pointer (f) and resets the fallback phase flag (grent_src), causing subsequent getgrent_r() calls to restart enumeration from /etc/group (falling back to /etc/group_ext if /etc/group cannot be opened). endgrent() is a weak alias of setgrent() and has the same effect.
-
-When the end of /etc/group is reached without a read error after /etc/group opened cleanly (including when /etc/group is empty or contains only malformed lines), getgrent_r() closes /etc/group, opens /etc/group_ext, updates the saved file offset for ERANGE retries, and continues returning entries sequentially from /etc/group_ext without deduplicating entries across the two files.
-
-If /etc/group could not be opened and the initial read from /etc/group_ext succeeds in returning an entry, the primary open error is ignored; otherwise—if /etc/group_ext cannot be opened, encounters a read or allocation error, or yields no valid entries on the initial read—getgrent_r() closes the stream (if open), resets the shared state (f and grent_src), sets *res to NULL, sets errno to ENOENT, and returns ENOENT.
-
-If /etc/group opened cleanly and a read or allocation error occurs while reading /etc/group, getgrent_r() does not switch sources; it sets *res to NULL, sets errno to the error code, and returns that error code. A read or allocation error on /etc/group_ext is treated as end of enumeration: getgrent_r() returns ENOENT, and subsequent calls keep returning ENOENT until setgrent()/endgrent().
-
-When /etc/group opened cleanly and /etc/group_ext cannot be opened after /etc/group reaches EOF, when the end of /etc/group_ext is reached after an earlier entry was returned, or when /etc/group cannot be opened and /etc/group_ext cannot supply an initial entry, getgrent_r() sets *res to NULL, sets errno to ENOENT, and returns ENOENT.
-
-This function is the reentrant counterpart of getgrent(). While it does not store the result in static storage, the file cursor and fallback phase flag are shared static state. Access to this shared state from getgrent_r() is protected by grent_lock.
+> **WARNING** Check the return value of `getgrent_r()` directly. OpenHarmony sets `errno` to every nonzero return value, including `ENOENT` and `ERANGE`. On glibc, `errno` can differ from the return value at the end of enumeration. A successful call can leave an earlier `errno` value in place.
 
 #### **RETURN VALUE**
 
-​On success, getgrent_r() returns 0 and sets *res to point to gr.
+On success, `getgrent_r()` returns 0 and sets `*res` to `gr`.
 
-When all entries in /etc/group and (if present) /etc/group_ext have been enumerated, when a read or allocation error occurs on /etc/group_ext, or when /etc/group cannot be opened and /etc/group_ext cannot be opened, fails on the initial read, or yields no valid entries on the initial read, it returns ENOENT, sets errno to ENOENT, and sets *res to NULL.
-
-When the supplied buffer is too small to hold the result, it returns ERANGE and sets *res to NULL, restoring the file position in the active file (/etc/group or /etc/group_ext) so the caller can retry with a larger buffer.
-
-On other errors (such as ESPIPE, or stream read/allocation errors from /etc/group), it returns the non-zero error code, sets errno to that value, and sets *res to NULL.
+The function returns `ENOENT` at the end of enumeration, when `/etc/group` cannot be opened and no extension entry is available, or when a read or allocation error occurs on `/etc/group_ext`. Other failures return the corresponding error number. On every nonzero return, the function sets `*res` to NULL and `errno` to the return value.
 
 #### **ERRORS**
 
-**ENOENT**: The end of /etc/group (and /etc/group_ext, if present) has been reached, or /etc/group could not be opened and /etc/group_ext could not provide an initial entry.
+**ENOENT**　Enumeration has ended or no entry is available. This result alone cannot distinguish normal end of file from an unavailable or unreadable extension file.
 
-**ERANGE**: The supplied buffer buf is too small to hold the result, including the line data and the member pointer array. Increase size and retry.
+**ERANGE**　The supplied buffer is too small for the entry and member pointer array. The function restored the position in the active file. Increase `size` and retry before another call advances the cursor.
 
-**ESPIPE**: The file position could not be saved or restored during an ERANGE retry, making it impossible to re-read the current entry.
+**ESPIPE**　The buffer was too small and the function could not save or restore the file position. Retrying may skip the entry.
 
 #### ATTRIBUTES
 
-| Interface | Attribute     | Value          |
-| --------- | ------------- | -------------- |
-| getgrent_r() | Thread safety | MT-Safe (serialized, only within _r variants) |
-|             | Signal safety | Not Safe       |
+| Interface | Attribute | Value |
+| --------- | --------- | ----- |
+| getgrent_r() | Thread safety | MT-Safe (serialized calls to getgrent_r()) |
+| | Signal safety | Not Safe |
 
-Although the function is reentrant in terms of result storage, the file cursor and fallback phase flag are shared internal state. Concurrent calls to getgrent_r() are serialized via an internal lock. The non-reentrant getgrent(), setgrent(), getgrgid(), and getgrnam() do not use the lock and are not thread-safe. These functions share static state (file pointer, fallback phase flag, and—for the non-reentrant functions—line buffer, member array, and group struct). Mixing any of getgrent(), getgrgid(), getgrnam(), setgrent() with getgrent_r() is strictly prohibited, as it will cause unpredictable results due to unsynchronized access to shared state.
+Concurrent calls to `getgrent_r()` with separate result buffers advance one shared cursor. Each thread receives part of the sequence. Synchronize calls to `getgrent()`, `setgrent()` and `endgrent()` with enumeration because they access the same cursor without taking the lock used by `getgrent_r()`.
+
+#### HISTORY
+
+OpenHarmony added `getgrent_r()` in October 2026. In December 2026, builds with extended functions enabled began reading `/etc/group_ext` after the primary file reaches EOF.
+
+#### **CONFORMING TO**
+
+OpenHarmony provides the GNU-compatible form of `getgrent_r()`. POSIX.1-2008 does not specify this interface. The optional `/etc/group_ext` fallback is an OpenHarmony extension.
 
 #### EXAMPLES
 
 ```c
+#define _GNU_SOURCE 1
+#include <errno.h>
 #include <grp.h>
 #include <stdio.h>
+#include <string.h>
 
 int main(void)
 {
@@ -78,10 +78,15 @@ int main(void)
     char buf[1024];
     int rv;
 
+    setgrent();
     while ((rv = getgrent_r(&gr, buf, sizeof(buf), &res)) == 0) {
-        if (res)
-            printf("group: %s, gid: %d\n",
-                   res->gr_name, res->gr_gid);
+        printf("group: %s, gid: %d\n",
+               res->gr_name, res->gr_gid);
+    }
+    endgrent();
+    if (rv != ENOENT) {
+        fprintf(stderr, "getgrent_r failed (%s)\n", strerror(rv));
+        return 1;
     }
     return 0;
 }

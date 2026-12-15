@@ -493,10 +493,11 @@ static void CopyName(char *dst, size_t size, const char *src)
 
 static void Lookup(enum op op, const char *name, unsigned id, int init_errno, struct outcome *out)
 {
-    struct passwd pw;
-    struct passwd *pwr = NULL;
-    struct group gr;
-    struct group *grr = NULL;
+    /* A failed _r lookup must clear a non-NULL result independently of rc. */
+    struct passwd pw = {0};
+    struct passwd *pwr = &pw;
+    struct group gr = {0};
+    struct group *grr = &gr;
     char buf[512];
     gid_t groups[4];
     int ngroups;
@@ -524,16 +525,16 @@ static void Lookup(enum op op, const char *name, unsigned id, int init_errno, st
         }
         case OP_PWUIDR:
             out->rc = getpwuid_r((uid_t)id, &pw, buf, sizeof buf, &pwr);
-            out->found = out->rc == 0 && pwr != NULL;
-            if (pwr != NULL) {
+            out->found = pwr != NULL;
+            if (out->rc == 0 && pwr != NULL) {
                 out->id = pwr->pw_uid;
                 CopyName(out->name, sizeof out->name, pwr->pw_name);
             }
             break;
         case OP_PWNAMR:
             out->rc = getpwnam_r(name, &pw, buf, sizeof buf, &pwr);
-            out->found = out->rc == 0 && pwr != NULL;
-            if (pwr != NULL) {
+            out->found = pwr != NULL;
+            if (out->rc == 0 && pwr != NULL) {
                 out->id = pwr->pw_uid;
                 CopyName(out->name, sizeof out->name, pwr->pw_name);
             }
@@ -617,16 +618,16 @@ static void Lookup(enum op op, const char *name, unsigned id, int init_errno, st
         }
         case OP_GRGIDR:
             out->rc = getgrgid_r((gid_t)id, &gr, buf, sizeof buf, &grr);
-            out->found = out->rc == 0 && grr != NULL;
-            if (grr != NULL) {
+            out->found = grr != NULL;
+            if (out->rc == 0 && grr != NULL) {
                 out->id = grr->gr_gid;
                 CopyName(out->name, sizeof out->name, grr->gr_name);
             }
             break;
         case OP_GRNAMR:
             out->rc = getgrnam_r(name, &gr, buf, sizeof buf, &grr);
-            out->found = out->rc == 0 && grr != NULL;
-            if (grr != NULL) {
+            out->found = grr != NULL;
+            if (out->rc == 0 && grr != NULL) {
                 out->id = grr->gr_gid;
                 CopyName(out->name, sizeof out->name, grr->gr_name);
             }
