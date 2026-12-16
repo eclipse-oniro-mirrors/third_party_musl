@@ -76,7 +76,7 @@ static void collect_hisysevent_usage(FILE *fp, const char *expected_str, int *ev
 static void check_hisysevent(int argc, char *argv[])
 {
     if (argc == 1) {
-        printf("HiSysEvent checks skipped: each level is sampled independently (1/10).\n");
+        printf("HiSysEvent checks skipped: each level is sampled independently (1/1000).\n");
         return;
     }
     if (argc != 2 || strcmp(argv[1], "--check-events") != 0) {

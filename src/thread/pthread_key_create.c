@@ -30,7 +30,7 @@ static pthread_key_t next_key;
 
 #ifdef OHOS_ENABLE_PTHREAD_KEY_HISYSEVENT
 #define KEY_REPORT_LEVEL_COUNT 4
-#define KEY_REPORT_SAMPLE_RATE 10U
+#define KEY_REPORT_SAMPLE_RATE 1000U
 
 static const unsigned int key_report_levels[KEY_REPORT_LEVEL_COUNT] = {100, 110, 120, PTHREAD_KEYS_MAX};
 static unsigned int key_count;
@@ -121,15 +121,15 @@ static void report_key_usage(int level)
 #endif
 
 #if defined(OHOS_ENABLE_PARAMETER) || defined(ENABLE_MUSL_LOG)
-#define BT_BUF_SIZE 15
+#define BT_BUF_SIZE 5
 
-static void log_key_backtrace(const char *operation,
+static size_t log_key_backtrace(const char *operation,
 	pthread_key_t key, int result)
 {
 	int saved_errno = errno;
 	if (!HiLogAdapterIsLoggable(MUSL_LOG_DOMAIN, MUSL_LOG_TAG, LOG_DEBUG)) {
 		errno = saved_errno;
-		return;
+		return 0;
 	}
 
 	void *buffer[BT_BUF_SIZE];
@@ -144,9 +144,19 @@ static void log_key_backtrace(const char *operation,
 	}
 	free(strings);
 	errno = saved_errno;
+	return nptrs;
+}
+
+static void log_key_caller(const char *operation, pthread_key_t key, void *pc)
+{
+	int saved_errno = errno;
+	MUSL_LOGD("musl: %{public}s key=%{public}u caller_pc=%{public}p",
+		operation, (unsigned int)key, pc);
+	errno = saved_errno;
 }
 #else
-#define log_key_backtrace(operation, key, result) ((void)0)
+#define log_key_backtrace(operation, key, result) 0
+#define log_key_caller(operation, key, pc) ((void)0)
 #endif
 
 static void nodtor(void *dummy)
@@ -198,7 +208,10 @@ int __pthread_key_create(pthread_key_t *k, void (*dtor)(void *))
 #ifdef OHOS_ENABLE_PTHREAD_KEY_HISYSEVENT
 			if (report_level >= 0) report_key_usage(report_level);
 #endif
-			log_key_backtrace("pthread_key_create", j, 0);
+			if (log_key_backtrace("pthread_key_create", j, 0) == 1) {
+				log_key_caller("pthread_key_create", j,
+					__builtin_extract_return_addr(__builtin_return_address(0)));
+			}
 			return 0;
 		}
 	} while ((j=(j+1)%PTHREAD_KEYS_MAX) != next_key);
@@ -210,7 +223,10 @@ int __pthread_key_create(pthread_key_t *k, void (*dtor)(void *))
 #ifdef OHOS_ENABLE_PTHREAD_KEY_HISYSEVENT
 	if (report_level >= 0) report_key_usage(report_level);
 #endif
-	log_key_backtrace("pthread_key_create", PTHREAD_KEYS_MAX, EAGAIN);
+	if (log_key_backtrace("pthread_key_create", PTHREAD_KEYS_MAX, EAGAIN) == 1) {
+		log_key_caller("pthread_key_create", PTHREAD_KEYS_MAX,
+			__builtin_extract_return_addr(__builtin_return_address(0)));
+	}
 	return EAGAIN;
 }
 
@@ -241,7 +257,10 @@ int __pthread_key_delete(pthread_key_t k)
 	__pthread_rwlock_unlock(&key_lock);
 	__restore_sigs(&set);
 
-	log_key_backtrace("pthread_key_delete", k, 0);
+	if (log_key_backtrace("pthread_key_delete", k, 0) == 1) {
+		log_key_caller("pthread_key_delete", k,
+			__builtin_extract_return_addr(__builtin_return_address(0)));
+	}
 	return 0;
 }
 
