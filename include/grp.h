@@ -33,15 +33,12 @@ int getgrnam_r(const char *, struct group *, char *, size_t, struct group **);
 struct group  *getgrent(void);
 void           endgrent(void);
 void           setgrent(void);
+int getgrent_r(struct group *, char *, size_t, struct group **);
 #endif
 
 #ifdef _GNU_SOURCE
 struct group  *fgetgrent(FILE *);
 int putgrent(const struct group *, FILE *);
-#endif
-
-#if defined(_GNU_SOURCE) || defined(_XOPEN_SOURCE)
-int getgrent_r(struct group *, char *, size_t, struct group **);
 #endif
 
 #if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)

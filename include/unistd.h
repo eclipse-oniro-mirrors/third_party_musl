@@ -257,11 +257,14 @@ int euidaccess(const char *, int);
 int eaccess(const char *, int);
 ssize_t copy_file_range(int, off_t *, int, off_t *, size_t, unsigned);
 int group_member(gid_t);
-int close_range(unsigned int, unsigned int, int);
-void closefrom(int);
 #ifndef __LITEOS_A__
 pid_t gettid(void);
 #endif
+#endif
+
+#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)
+int close_range(unsigned int, unsigned int, int);
+void closefrom(int);
 #endif
 
 #if defined(_LARGEFILE64_SOURCE) || defined(_GNU_SOURCE)
