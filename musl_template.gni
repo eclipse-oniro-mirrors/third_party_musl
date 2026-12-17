@@ -48,6 +48,9 @@ template("static_and_shared_libs_template") {
       ]
     }
 
+    if (use_raceguard) {
+      defines += [ "USE_RACEGUARD" ]
+    }
     if (musl_use_mutex_wait_opt) {
       defines += [ "USE_MUTEX_WAIT_OPT" ]
     }
@@ -539,9 +542,6 @@ template("static_and_shared_libs_template") {
       }
       if (is_tsan) {
         defines += [ "IS_TSAN" ]
-      }
-      if (use_raceguard) {
-        defines += [ "USE_RACEGUARD" ]
       }
     } else {
       defines = [
