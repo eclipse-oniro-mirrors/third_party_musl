@@ -65,9 +65,10 @@ static ssize_t get_adlt_library_index2(struct adlt *adlt, const char *pathname);
 static adlt_psod_t *get_adlt_library_entry(struct adlt *adlt, ssize_t library_index, char **blob);
 ssize_t get_adlt_library_ph(struct adlt *adlt, ssize_t library_index, adlt_section_entry_t **section_indexes);
 static ssize_t get_adlt_library_dt_needed(struct adlt *adlt, ssize_t library_index, adlt_dt_needed_index_t **dt_needed);
-static ssize_t get_adlt_library_rela_dyn(struct adlt *adlt, ssize_t library_index, adlt_relindex_t **rela_dyn);
+static ssize_t get_adlt_library_rela_dyn(struct adlt *adlt, ssize_t library_index, adlt_blob_rel_array_t *rela_dyn,
+	Elf64_Addr *start_offset, Elf64_Xword *start_addend);
 static ssize_t get_adlt_library_rela_plt(struct adlt *adlt, ssize_t library_index, adlt_relindex_t **rela_plt);
-static ssize_t get_adlt_library_relr_dyn(struct adlt *adlt, ssize_t library_index, adlt_relindex_t **relr_dyn);
+static ssize_t get_adlt_library_relr_dyn(struct adlt *adlt, ssize_t library_index, adlt_blob_rel_array_t *relr_dyn);
 static size_t get_adlt_library_init_array(
     struct adlt *adlt, ssize_t library_index, adlt_cross_section_array_t **init_cross);
 static inline bool adlt_ndso_index_check(ssize_t ndso_index) {
@@ -171,9 +172,6 @@ static void init_adlt(struct adlt *adlt)
 		adlt->map = MAP_FAILED;
 		adlt->sa_map = MAP_FAILED;
 		adlt->strtab_map = MAP_FAILED;
-		adlt->android_rel.map = MAP_FAILED;
-		adlt->android_rela.map = MAP_FAILED;
-		adlt->relr_rel.map = MAP_FAILED;
 		adlt->bsl_syms_map = MAP_FAILED;
 		adlt->bsl_strings_map = MAP_FAILED;
 		adlt->name = NULL;
@@ -209,15 +207,6 @@ static void free_adlt(struct adlt *adlt)
 	if (adlt->map != MAP_FAILED) {
 		munmap(adlt->map, adlt->map_len);
     }
-	if (adlt->android_rel.map != MAP_FAILED) {
-		munmap(adlt->android_rel.map, adlt->android_rel.map_len);
-	}
-	if (adlt->android_rela.map != MAP_FAILED) {
-		munmap(adlt->android_rela.map, adlt->android_rela.map_len);
-	}
-	if (adlt->relr_rel.map != MAP_FAILED) {
-		munmap(adlt->relr_rel.map, adlt->relr_rel.map_len);
-	}
 	if (adlt->bsl_syms_map != MAP_FAILED) {
 		munmap(adlt->bsl_syms_map, adlt->bsl_syms_map_len);
 	}
@@ -230,6 +219,7 @@ static void free_adlt(struct adlt *adlt)
 	free_record_entry(&adlt->gotEntry);
 	free_record_entry(&adlt->gotPltEntry);
 	del_adlt_from_gadlt(adlt);
+	free(adlt->relro_ranges);
 	free(adlt->name);
 	free(adlt);
 }
@@ -333,15 +323,6 @@ static void unmap_adlt_library(struct dso *dso)
 		}
 		if (adlt->map != MAP_FAILED) {
 			mprotect(adlt->map, adlt->map_len, PROT_NONE);
-		}
-		if (adlt->android_rel.map != MAP_FAILED) {
-			mprotect(adlt->android_rel.map, adlt->android_rel.map_len, PROT_NONE);
-		}
-		if (adlt->android_rela.map != MAP_FAILED) {
-			mprotect(adlt->android_rela.map, adlt->android_rela.map_len, PROT_NONE);
-		}
-		if (adlt->relr_rel.map != MAP_FAILED) {
-			mprotect(adlt->relr_rel.map, adlt->relr_rel.map_len, PROT_NONE);
 		}
 		if (adlt->bsl_syms_map != MAP_FAILED) {
 			mprotect(adlt->bsl_syms_map, adlt->bsl_syms_map_len, PROT_NONE);
@@ -488,6 +469,89 @@ ssize_t get_adlt_library_ph(struct adlt *adlt, ssize_t library_index, adlt_secti
 	return psod->sections.size / sizeof(adlt_section_entry_t);
 }
 
+/* One nDSO's relro sub-range: its own sections inside [seg_start, seg_end),
+ * page rounded. Common sections and .ohos.randomdata are not in the nDSO
+ * table, so they never take part. */
+static bool adlt_relro_range_of(const struct adlt *adlt, ssize_t library_index,
+	size_t seg_start, size_t seg_end, size_t *relro_start, size_t *relro_end)
+{
+	adlt_section_entry_t *secs;
+	ssize_t n = get_adlt_library_ph((struct adlt *)adlt, library_index, &secs);
+	size_t lo = 0;
+	size_t hi = 0;
+
+	if (n <= 0 || !secs || seg_end <= seg_start) {
+		return false;
+	}
+	for (ssize_t i = 0; i < n; i++) {
+		size_t s = (size_t)secs[i].vaddr;
+		size_t e = s + (size_t)secs[i].memsz;
+
+		if (e <= s || e <= seg_start || s >= seg_end) {
+			continue;
+		}
+		if (s < seg_start || e > seg_end) {
+			/* Straddles the boundary: broken layout, refuse the nDSO. */
+			return false;
+		}
+		if (!lo || s < lo) {
+			lo = s;
+		}
+		if (e > hi) {
+			hi = e;
+		}
+	}
+	if (!lo) {
+		return false;
+	}
+	*relro_start = lo & -PAGE_SIZE;
+	*relro_end = (hi + PAGE_SIZE - 1) & -PAGE_SIZE;
+	return true;
+}
+
+/* Compute every nDSO's sub-range once from the merged phdr table, so one
+ * merged library keeps a single table instead of recomputing per dso. */
+static void adlt_init_relro_ranges(struct adlt *adlt, const Phdr *phdr,
+	size_t phnum, size_t phentsize)
+{
+	size_t seg_start = 0;
+	size_t seg_end = 0;
+	ssize_t nr;
+
+	if (!phdr || !phnum) {
+		return;
+	}
+	for (size_t i = 0; i < phnum; i++) {
+		const Phdr *ph = (const Phdr *)((const char *)phdr + i * phentsize);
+		if (ph->p_type == PT_GNU_RELRO) {
+			seg_start = ph->p_vaddr & -PAGE_SIZE;
+			seg_end = (ph->p_vaddr + ph->p_memsz) & -PAGE_SIZE;
+			break;
+		}
+	}
+	if (!seg_start || seg_end <= seg_start) {
+		return;
+	}
+	nr = get_adlt_objects_num(adlt);
+	if (nr <= 0) {
+		return;
+	}
+	adlt->relro_ranges = calloc((size_t)nr, sizeof(*adlt->relro_ranges));
+	if (!adlt->relro_ranges) {
+		return;
+	}
+	adlt->relro_ranges_nr = (uint32_t)nr;
+	for (ssize_t i = 0; i < nr; i++) {
+		size_t rs;
+		size_t re;
+
+		if (adlt_relro_range_of(adlt, i, seg_start, seg_end, &rs, &re)) {
+			adlt->relro_ranges[i].start = rs;
+			adlt->relro_ranges[i].end = re;
+		}
+	}
+}
+
 ssize_t get_adlt_sym_dso_map(struct adlt *adlt, uint8_t **sym_dso_idx_map) {
 	if (!adlt) {
 		if (sym_dso_idx_map) *sym_dso_idx_map = NULL;
@@ -517,19 +581,36 @@ static ssize_t get_adlt_library_dt_needed(struct adlt *adlt, ssize_t library_ind
 	return psod->dtNeeded.size / sizeof(adlt_dt_needed_index_t);
 }
 
-static ssize_t get_adlt_library_rela_dyn(struct adlt *adlt, ssize_t library_index, adlt_relindex_t **rela_dyn)
+/* adlt v1.6: relocations of a member form a contiguous slice of the merged
+ * packed .rela.dyn section. psod->relaDynIndx holds the byte range of the
+ * slice within the section contents, psod->relaDynStartOffset/...Addend hold
+ * the APS2 decoder state (r_offset/r_addend accumulators) at the slice start
+ * and psod->relaDynCount the number of encoded relocations. Returns the
+ * relocation count. */
+static ssize_t get_adlt_library_rela_dyn(struct adlt *adlt, ssize_t library_index, adlt_blob_rel_array_t *rela_dyn,
+	Elf64_Addr *start_offset, Elf64_Xword *start_addend)
 {
-	char *blob;
-	adlt_psod_t *psod = get_adlt_library_entry(adlt, library_index, &blob);
+	adlt_psod_t *psod = get_adlt_library_entry(adlt, library_index, NULL);
+ 
 	if (!psod) {
         if (rela_dyn) {
-            *rela_dyn = NULL;
+            memset(rela_dyn, 0, sizeof(*rela_dyn));
+        }
+        if (start_offset) {
+            *start_offset = 0;
+        }
+        if (start_addend) {
+            *start_addend = 0;
         }
         return 0;
 	}
 	if (rela_dyn)
-		*rela_dyn = (void *)((char *)blob + psod->relaDynIndx.offset);
-	return psod->relaDynIndx.size / sizeof(adlt_relindex_t);
+		*rela_dyn = psod->relaDynIndx;
+	if (start_offset)
+		*start_offset = psod->relaDynStartOffset;
+	if (start_addend)
+		*start_addend = psod->relaDynStartAddend;
+	return psod->relaDynCount;
 }
 
 static ssize_t get_adlt_library_rela_plt(struct adlt *adlt, ssize_t library_index, adlt_relindex_t **rela_plt)
@@ -600,20 +681,24 @@ static bool replace_to_adlt_duplicate2(struct dso *dso, Sym **sym, const char **
     return replace_to_adlt_duplicate(dso, sym, name);
 }
 
-static ssize_t get_adlt_library_relr_dyn(struct adlt *adlt, ssize_t library_index, adlt_relindex_t **relr_dyn)
+/* adlt v1.6: relative relocations of a member form a contiguous word range
+ * (a standalone RELR encoding that starts with an address word) inside the
+ * merged .relr.dyn section. psod->relrDynIndx holds the byte range of the
+ * slice within the section contents. */
+static ssize_t get_adlt_library_relr_dyn(struct adlt *adlt, ssize_t library_index, adlt_blob_rel_array_t *relr_dyn)
 {
-    char *blob;
-    adlt_psod_t *psod = get_adlt_library_entry(adlt, library_index, &blob);
+    adlt_psod_t *psod = get_adlt_library_entry(adlt, library_index, NULL);
+ 
     if (!psod) {
         if (relr_dyn) {
-            *relr_dyn = NULL;
+            memset(relr_dyn, 0, sizeof(*relr_dyn));
         }
         return 0;
     }
     if (relr_dyn) {
-        *relr_dyn = (void *)((char *)blob + psod->relrDynIndx.offset);
+        *relr_dyn = psod->relrDynIndx;
     }
-    return psod->relrDynIndx.size / sizeof(adlt_relindex_t);
+    return psod->relrDynIndx.size / sizeof(Elf64_Xword);
 }
 
 static size_t get_adlt_library_init_array(
@@ -843,49 +928,96 @@ static void adlt_do_relocs(struct dso *dso, size_t *rel, size_t rel_size, size_t
 	}
 }
 
-static void adlt_do_android_relocs(
-    struct dso *p, size_t dt_name, size_t dt_size, size_t rel_cnt, adlt_relindex_t *rel_index)
+/* Stream-decode this member's android packed relocs and apply each entry
+ * in place via do_one_reloc. Nothing is materialized.
+ * adlt v1.6: this member's relocations are a contiguous slice of the merged
+ * packed section (a byte range that starts on a relocation-group boundary)
+ * together with the APS2 decoder state (r_offset/r_addend accumulators) at
+ * the slice start, as recorded in the psod by the linker. Every decoded
+ * entry belongs to this member and is applied directly; no per-entry index
+ * lists are needed. */
+static void adlt_do_android_relocs(struct dso *p, size_t dt_name, size_t dt_size,
+	const adlt_blob_rel_array_t *rela_dyn_slice, size_t start_offset, size_t start_addend)
 {
-	struct unpack_reloc *relocs = NULL;
-	size_t android_rel_addr = 0;
-
-	relocs =(dt_name == DT_ANDROID_REL ? &(p->adlt->android_rel) : &(p->adlt->android_rela));
-	search_vec(p->dynv, &android_rel_addr, dt_name);
-	if (!android_rel_addr) {
+	size_t android_rel_addr = 0, android_rel_size = 0;
+	uint8_t *android_rel_curr, *android_rel_end;
+	if (!rela_dyn_slice || !rela_dyn_slice->size) {
 		return;
 	}
-	if (relocs->map == MAP_FAILED) {
-		(void)decode_android_relocs(p, dt_name, dt_size, (size_t **)&relocs->map, &relocs->map_len);
+	search_vec(p->dynv, &android_rel_addr, dt_name);
+	search_vec(p->dynv, &android_rel_size, dt_size);
+ 
+	if (!android_rel_addr ||
+	    (android_rel_size < rela_dyn_slice->offset + rela_dyn_slice->size)) {
+		return;
 	}
-    if (relocs->map != MAP_FAILED) {
-		if (dt_name == DT_ANDROID_REL) {
-			adlt_do_relocs(p, (size_t *)relocs->map, rel_cnt * sizeof(size_t) * 2, 2, rel_index);
-		} else {
-			adlt_do_relocs(p, (size_t *)relocs->map, rel_cnt * sizeof(size_t) * 3, 3, rel_index);
+	android_rel_curr = laddr(p, android_rel_addr);
+	if (memcmp(android_rel_curr, "APS2", ANDROID_REL_SIGN_SIZE)) {
+		return;
+	}
+	android_rel_curr += rela_dyn_slice->offset;
+	android_rel_end = android_rel_curr + rela_dyn_slice->size;
+	size_t rel[3] = {0};
+	size_t stride = (dt_name == DT_ANDROID_REL) ? 2 : 3;
+	/* Slice start state recorded in the psod (v1.6). */
+	rel[0] = start_offset;
+	rel[2] = start_addend;
+	while (android_rel_curr < android_rel_end) {
+		size_t group_size, group_flags;
+		size_t addend;
+		size_t offset_detla;
+		size_t group_r_offset_delta = 0;
+		android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &group_size);
+		android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &group_flags);
+		if (group_flags & RELOCATION_GROUPED_BY_OFFSET_DELTA_FLAG) {
+			android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &group_r_offset_delta);
 		}
-	}
-}
-
-static inline void adlt_do_one_relocs_munmap(struct unpack_reloc *relocs)
-{
-	if (relocs->map != MAP_FAILED) {
-		munmap(relocs->map, relocs->map_len);
-		relocs->map_len = 0; 
-		relocs->map = MAP_FAILED;
-	}
-}
-
-static void adlt_do_relocs_munmap(void)
-{
-	struct adlt* adlt = g_adlt_ptr;
-	while (adlt) {
-		struct unpack_reloc *relocs = (void *)&(adlt->relr_rel);
-		adlt_do_one_relocs_munmap(relocs);
-		relocs = &(adlt->android_rel);
-		adlt_do_one_relocs_munmap(relocs);
-		relocs = &(adlt->android_rela);
-		adlt_do_one_relocs_munmap(relocs);
-		adlt = adlt->next;
+		if (group_flags & RELOCATION_GROUPED_BY_INFO_FLAG) {
+			android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &rel[1]);
+		}
+		const size_t addend_flags = group_flags & (RELOCATION_GROUP_HAS_ADDEND_FLAG | RELOCATION_GROUPED_BY_ADDEND_FLAG);
+		if (addend_flags == RELOCATION_GROUP_HAS_ADDEND_FLAG) {
+		} else if (addend_flags == (RELOCATION_GROUP_HAS_ADDEND_FLAG | RELOCATION_GROUPED_BY_ADDEND_FLAG)) {
+			android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &addend);
+			rel[2] += addend;
+		} else {
+			rel[2] = 0;
+		}
+		for (size_t j = 0; j < group_size; j++) {
+			if (group_flags & RELOCATION_GROUPED_BY_OFFSET_DELTA_FLAG) {
+				rel[0] += group_r_offset_delta;
+			} else {
+				android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &offset_detla);
+				rel[0] += offset_detla;
+			}
+			if ((group_flags & RELOCATION_GROUPED_BY_INFO_FLAG) == 0) {
+				android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &rel[1]);
+			}
+			if (addend_flags == RELOCATION_GROUP_HAS_ADDEND_FLAG) {
+				android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &addend);
+				rel[2] += addend;
+			}
+			{
+				int type = R_TYPE(rel[1]);
+				size_t reloc_addend;
+				size_t *reloc_addr;
+				if (type == REL_NONE) {
+					continue;
+				}
+				if (has_relocation(p, rel[0])) {
+					continue;
+				}
+				reloc_addr = laddr(p, rel[0]);
+				if (stride > 2) {
+					reloc_addend = rel[2];
+				} else if (type == REL_GOT || type == REL_PLT || type == REL_COPY) {
+					reloc_addend = 0;
+				} else {
+					reloc_addend = *reloc_addr;
+				}
+				do_one_reloc(p, rel, stride, reloc_addend);
+			}
+		}
 	}
 }
 
@@ -893,9 +1025,11 @@ static void adlt_reloc(struct dso *p, size_t dyn[],const dl_extinfo *extinfo, ss
 {
 	size_t plt_stride;
 	// OHOS_LOCAL ADLT begin
-	adlt_relindex_t *adlt_rel_dyn;
+	size_t rela_start_offset;
+	size_t rela_start_addend;
+	adlt_blob_rel_array_t rela_dyn_slice;
+	adlt_blob_rel_array_t relr_dyn_slice;
 	adlt_relindex_t *adlt_rel_plt;
-	size_t rel_dyn_cnt;
 	size_t rel_plt_sz;
 
 	if (head != &ldso && p->relro_start != p->relro_end) {
@@ -906,32 +1040,24 @@ static void adlt_reloc(struct dso *p, size_t dyn[],const dl_extinfo *extinfo, ss
 		}
 	}
 
-	/* For adlt mode, it is assumed that there are sections of type either
-		* SHT_REL, SHT_RELA, SHT_ANDROID_REL, or SHT_ANDROID_RELA. That is, it
-		* is impossible to combine them. So we can use the same reloc list for
-		* them (relaDynIndx). */
-	rel_dyn_cnt = (size_t)get_adlt_library_rela_dyn(p->adlt, p->adlt_ndso_index, &adlt_rel_dyn);
+	/* For adlt mode (v1.6 schema), it is assumed that the merged relocation
+		* sections are packed: the member's .rela.dyn relocations form a
+		* contiguous APS2 slice (relaDynIndx byte range + decoder start state
+		* in the psod) and the member's .relr.dyn relocations a contiguous
+		* word range (relrDynIndx). */
+	get_adlt_library_rela_dyn(p->adlt, p->adlt_ndso_index, &rela_dyn_slice,
+		&rela_start_offset, &rela_start_addend);
 	plt_stride = 2 + (dyn[DT_PLTREL] == DT_RELA);
-	rel_plt_sz = (size_t)get_adlt_library_rela_plt(p->adlt, p->adlt_ndso_index, &adlt_rel_plt) * 
+	rel_plt_sz = (size_t)get_adlt_library_rela_plt(p->adlt, p->adlt_ndso_index, &adlt_rel_plt) *
 		plt_stride * sizeof(size_t);
-
 	adlt_do_relocs(p, laddr(p, dyn[DT_JMPREL]), rel_plt_sz, plt_stride, adlt_rel_plt);
-
-	if (dyn[DT_RELSZ]) {
-		adlt_do_relocs(p, laddr(p, dyn[DT_REL]), rel_dyn_cnt * 2 * sizeof(size_t), 2, adlt_rel_dyn);
-	} 
-	if (dyn[DT_RELASZ]){
-		adlt_do_relocs(p, laddr(p, dyn[DT_RELA]), rel_dyn_cnt * 3 * sizeof(size_t), 3, adlt_rel_dyn);
-	}
-
 	if (!DL_FDPIC) {
-		adlt_relindex_t *adlt_rel_relr;
-		size_t rel_relr_cnt = (size_t)get_adlt_library_relr_dyn(p->adlt, p->adlt_ndso_index, &adlt_rel_relr);
-		do_relr_relocs(p, laddr(p, dyn[DT_RELR]), dyn[DT_RELRSZ], rel_relr_cnt, adlt_rel_relr);
+		get_adlt_library_relr_dyn(p->adlt, p->adlt_ndso_index, &relr_dyn_slice);
+		do_relr_relocs(p, (size_t *)((char *)laddr(p, dyn[DT_RELR]) + relr_dyn_slice.offset),
+			relr_dyn_slice.size);
 	}
-
-	adlt_do_android_relocs(p, DT_ANDROID_REL, DT_ANDROID_RELSZ, rel_dyn_cnt, adlt_rel_dyn);
-	adlt_do_android_relocs(p, DT_ANDROID_RELA, DT_ANDROID_RELASZ, rel_dyn_cnt, adlt_rel_dyn);
+	adlt_do_android_relocs(p, DT_ANDROID_REL, DT_ANDROID_RELSZ, &rela_dyn_slice, rela_start_offset, rela_start_addend);
+	adlt_do_android_relocs(p, DT_ANDROID_RELA, DT_ANDROID_RELASZ, &rela_dyn_slice, rela_start_offset, rela_start_addend);
 
 	/* Prelink after all relocs done and before relro mprotect. */
 	do_prelink(p);
@@ -1157,6 +1283,7 @@ static bool parse_adlt_library_header(struct loadtask *task, Phdr *ph)
 		return false;
 	}
 	adlt->sa_addr = (void *)((char *)(adlt->sa_map) + ph->p_offset - off_start);
+	adlt_init_relro_ranges(adlt, task->ph0, task->eh->e_phnum, task->eh->e_phentsize);
 	ssize_t sym_so_map_count = get_adlt_sym_dso_map(adlt, &adlt->sym_dso_Idx_map);
 	add_adlt(adlt);
 	return true;
@@ -1575,11 +1702,12 @@ ssize_t get_adlt_sym_dso_map(struct adlt *adlt, uint8_t **sym_dso_idx_map) {retu
 static ssize_t get_adlt_library_dt_needed(
 	struct adlt *adlt, ssize_t library_index, adlt_dt_needed_index_t **dt_needed) {return 0;};
 static ssize_t get_adlt_library_rela_dyn(
-	struct adlt *adlt, ssize_t library_index, adlt_relindex_t **rela_dyn) {return 0;};
+	struct adlt *adlt, ssize_t library_index, adlt_blob_rel_array_t *rela_dyn, Elf64_Addr *start_offset,
+	Elf64_Xword *start_addend) {return 0;};
 static ssize_t get_adlt_library_rela_plt(
 	struct adlt *adlt, ssize_t library_index, adlt_relindex_t **rela_plt) {return 0;};
 static ssize_t get_adlt_library_relr_dyn(
-	struct adlt *adlt, ssize_t library_index, adlt_relindex_t **relr_dyn) {return 0;};
+	struct adlt *adlt, ssize_t library_index, adlt_blob_rel_array_t *relr_dyn) {return 0;};
 static size_t get_adlt_library_init_array(
     struct adlt *adlt, ssize_t library_index, adlt_cross_section_array_t **init_cross) {return 0;};
 
@@ -1602,8 +1730,6 @@ static void del_adlt_from_gadlt(struct adlt* adlt) {return ;};
 static bool is_same_adlt(struct adlt* adlt, struct stat* st) {return false;};
 static struct adlt* find_adlt_by_fstat(struct stat* st) {return NULL;};
 static char *create_realpath_from_fd(int fd) {return NULL;};
-static inline void adlt_do_one_relocs_munmap(struct unpack_reloc *relocs) {return;};
-static void adlt_do_relocs_munmap(void) {return;};
 static void adlt_reloc(struct dso *p, size_t dyn[],const dl_extinfo *extinfo, ssize_t *relro_fd_offset) {return ;};
 static void adlt_find_and_set_bss_name(struct dso *p, Phdr *phdr) {return ;};
 void *bolt_remap_addr_func_adlt(size_t a) {return a;};

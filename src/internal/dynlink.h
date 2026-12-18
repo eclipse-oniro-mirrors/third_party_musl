@@ -106,13 +106,6 @@ struct icall_item {
 	size_t modifier_end;
 };
 
-struct unpack_reloc {
-	void *map;            // map address
-	size_t map_len;       // map length
-	size_t unpack_num;    // unpacking reloc count
-	off_t unpack_offset;  // unpacking procedure address offset
-};
- 
 struct adlt_got_entry{
 	unsigned char *entry_addr;        // .got section start address
 	size_t entry_len;                 // .got section size
@@ -126,7 +119,12 @@ struct bolt_remap_data{
     size_t new_addr;
     size_t old_addr; 
 };
- 
+
+struct relro_range {
+	size_t start;
+	size_t end;
+};
+
 struct adlt {
 	unsigned char *base;
 	char *name;                       // real path, adlt so's name
@@ -154,10 +152,9 @@ struct adlt {
 	Phdr *phdr;                       // PH table address 
 	int phnum;                        // PH count
 	size_t phentsize;                 // PH size
-	struct unpack_reloc android_rel;  // unpacked android rel relocs (SHT_ANDROID_REL type section)
-	struct unpack_reloc android_rela; // unpacked android rela relocs (SHT_ANDROID_RELA type section)
-	struct unpack_reloc relr_rel;     // unpacked relr relocs (SHT_RELR type section)
-	size_t relro_start, relro_end;    // remove
+size_t relro_start, relro_end;    // remove
+	struct relro_range *relro_ranges; // per-nDSO range, indexed by adlt_ndso_index
+	uint32_t relro_ranges_nr;
 	size_t reloc_table_start, reloc_table_end;
 	uint8_t *sym_dso_Idx_map;         // symbol index map to adlt_ndso_index 
 	uint32_t nsym;                    // symbol count

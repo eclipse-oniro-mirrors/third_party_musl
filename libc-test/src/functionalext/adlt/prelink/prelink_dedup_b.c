@@ -20,3 +20,6 @@ int prelink_dedup_b(void)
 }
 
 int prelink_dedup_b_data = 2;
+
+/* Same as prelink_dedup_a_relro_ptr: const so it lands inside this nDSO's relro. */
+int (*const prelink_dedup_b_relro_ptr)(void) = prelink_dedup_b;

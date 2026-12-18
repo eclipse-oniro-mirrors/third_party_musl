@@ -322,10 +322,9 @@ static inline int sym_is_matched(const Sym* sym, size_t addr_offset_so);
 static void get_sys_path(ns_configor *conf);
 static void dlclose_ns(struct dso *p);
 static struct symdef find_sym(struct dso *dso, const char *s, int need_def);
-static size_t decode_android_relocs(
-    struct dso *p, size_t dt_name, size_t dt_size, size_t **reloc_cache, size_t *map_len);
+static uint8_t* sleb128_decoder(uint8_t* current, uint8_t* end, size_t* value);
 static void do_one_reloc(struct dso *dso, size_t *rel, size_t stride, size_t addend);
-static void do_relr_relocs(struct dso *dso, size_t *relr, size_t relr_size, size_t rel_cnt, adlt_relindex_t *rel_index);
+static void do_relr_relocs(struct dso *dso, size_t *relr, size_t relr_size);
 static void free_reloc_can_search_dso(struct dso *p);
 static void reclaim(struct dso *dso, size_t start, size_t end);
 struct sym_info_pair gnu_hash(const char *s0);
@@ -416,19 +415,6 @@ static size_t prelink_dedup_adlt_dsos(struct dso **dsos, size_t nr)
 	return out;
 }
 
-/*
- * An adlt library's nDSOs are fine grained slices of one PT_GNU_RELRO, so
- * snapshotting the segment would charge a process that uses a few nDSOs for the
- * whole thing. The load address still has to be recorded.
- */
-static bool prelink_skip_relro(const struct dso *p)
-{
-	return p->adlt != NULL;
-}
-
-/* Real offsets point past the metadata area, so 0 is free as "no snapshot". */
-#define PRELINK_NO_RELRO_OFFSET 0
-
 /* Page aligned end of the header plus the entry array. */
 static size_t relro_cache_data_min_offset(uint64_t nr)
 {
@@ -449,7 +435,7 @@ static bool dso_has_shared_relro(const struct dso *p)
 	}
 	offset = relro_cache_entries[p->relro_cache_index].offset;
 	relro_size = p->relro_end - p->relro_start;
-	/* Reject the "no snapshot" marker, the metadata area and any overflow. */
+	/* Reject the metadata area and any overflow. */
 	if (offset < relro_cache_data_min_offset(relro_cache_nr)) {
 		return false;
 	}
@@ -494,9 +480,6 @@ static bool relro_cache_entries_valid(const struct relro_cache_entry *entries,
 			    base - reserve_base >= reserve_len) {
 				return false;
 			}
-		}
-		if (e->offset == PRELINK_NO_RELRO_OFFSET) {
-			continue;
 		}
 		if (e->offset < min_offset || e->offset >= cache_size) {
 			return false;
@@ -2256,7 +2239,8 @@ UT_STATIC void fill_random_data(void *buf, size_t buflen)
 
 static void fill_ohos_random(const struct dso *dso, unsigned char *ohos_random_dest, size_t len, unsigned char *base)
 {
-	if (dso_has_shared_relro(dso) && dso->relro_start && dso->relro_end) {
+	/* adlt snapshots include randomdata recorded at prelink time; keep it random. */
+	if (!dso->adlt && dso_has_shared_relro(dso) && dso->relro_start && dso->relro_end) {
 		unsigned char *current_dso_relro_base = base + dso->relro_start;
 		unsigned char *current_dso_relro_end = base + dso->relro_end;
 		if (ohos_random_dest >= current_dso_relro_base && (ohos_random_dest + len) <= current_dso_relro_end) {
@@ -3539,100 +3523,11 @@ static uint8_t* sleb128_decoder(uint8_t* current, uint8_t* end, size_t* value)
 	return current;
 }
 
-static void save_decode_relocs(
-	size_t *rel_addr, size_t relocs_num, size_t dt_name, uint8_t *android_rel_curr, uint8_t *android_rel_end)
-{
-	size_t rel[3] = {0};
-	android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &rel[0]);
- 
-	for (size_t i = 0; i < relocs_num;) {
-		size_t group_size, group_flags, group_r_offset_delta = 0;
-		size_t addend, offset_detla;
-		android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &group_size);
-		android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &group_flags);
-
-		if (group_flags & RELOCATION_GROUPED_BY_OFFSET_DELTA_FLAG) {
-			android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &group_r_offset_delta);
-		}
-		if (group_flags & RELOCATION_GROUPED_BY_INFO_FLAG) {
-			android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &rel[1]);
-		}
-		const size_t addend_flags = group_flags & (RELOCATION_GROUP_HAS_ADDEND_FLAG | RELOCATION_GROUPED_BY_ADDEND_FLAG);
-		if (addend_flags == RELOCATION_GROUP_HAS_ADDEND_FLAG) {
-		} else if (addend_flags == (RELOCATION_GROUP_HAS_ADDEND_FLAG | RELOCATION_GROUPED_BY_ADDEND_FLAG)) {
-			android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &addend);
-			rel[2] += addend;
-		} else {
-			rel[2] = 0;
-		}
-		for (size_t j = 0; j < group_size; j++) {
-			if (group_flags & RELOCATION_GROUPED_BY_OFFSET_DELTA_FLAG) {
-				rel[0] += group_r_offset_delta;
-			} else {
-				android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &offset_detla);
-				rel[0] += offset_detla;
-			}
-			if ((group_flags & RELOCATION_GROUPED_BY_INFO_FLAG) == 0) {
-				android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &rel[1]);
-			}
-			if (addend_flags == RELOCATION_GROUP_HAS_ADDEND_FLAG) {
-				android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &addend);
-				rel[2] += addend;
-			}
-			if (dt_name == DT_ANDROID_REL) {
-				*rel_addr++ = rel[0];
-                *rel_addr++ = rel[1];
-			} else {
-				*rel_addr++ = rel[0];
-                *rel_addr++ = rel[1];
-				*rel_addr++ = rel[2];
-			}
-		}
-		i += group_size;
-	}
-}
- 
-static size_t decode_android_relocs(
-    struct dso *p, size_t dt_name, size_t dt_size, size_t **reloc_cache, size_t *map_len)
-{
-    size_t android_rel_addr = 0, android_rel_size = 0;
-	uint8_t *android_rel_curr, *android_rel_end;
- 
-	search_vec(p->dynv, &android_rel_addr, dt_name);
-	search_vec(p->dynv, &android_rel_size, dt_size);
- 
-	if (!android_rel_addr || (android_rel_size < ANDROID_REL_SIGN_SIZE)) {
-		return 0;
-	}
- 
-	android_rel_curr = laddr(p, android_rel_addr);
-	if (memcmp(android_rel_curr, "APS2", ANDROID_REL_SIGN_SIZE)) {
-		return 0;
-	}
- 
-	android_rel_curr += ANDROID_REL_SIGN_SIZE;
-	android_rel_size -= ANDROID_REL_SIGN_SIZE;
- 
-	android_rel_end = android_rel_curr + android_rel_size;
- 
-	size_t relocs_num;
-	size_t reloc_sz;
- 
-	android_rel_curr = sleb128_decoder(android_rel_curr, android_rel_end, &relocs_num);
-	reloc_sz =  relocs_num * (dt_name == DT_ANDROID_REL ? 2 : 3) * sizeof(size_t);
-	*map_len = (reloc_sz + PAGE_SIZE - 1) & (-PAGE_SIZE);
-	*reloc_cache = (size_t *)mmap(0, *map_len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	if (*reloc_cache == MAP_FAILED) {
-		LD_LOGE("Error android reloc mapping:%{public}s", p->name);
-		error("Error android reloc mapping :%s", p->name);
-		return 0;
-	}
- 
-	save_decode_relocs(*reloc_cache, relocs_num, dt_name, android_rel_curr, android_rel_end);
-	return reloc_sz;
-}
-
-static void do_relr_relocs(struct dso *dso, size_t *relr, size_t relr_size, size_t rel_cnt, adlt_relindex_t *rel_index)
+/* Apply the RELR relocations in the given word range. In adlt mode (v1.6)
+ * the caller passes the member's slice of .relr.dyn, a standalone encoding
+ * that starts with an address word; relocations already applied via a
+ * shared ADLT GOT entry are skipped (has_relocation). */
+static void do_relr_relocs(struct dso *dso, size_t *relr, size_t relr_size)
 {
 	if (dso == &ldso) return; /* self-relocation was done in _dlstart */
  
@@ -3642,80 +3537,24 @@ static void do_relr_relocs(struct dso *dso, size_t *relr, size_t relr_size, size
 
 	size_t base = (size_t)dso->base;
 	size_t *reloc_addr;
-	struct unpack_reloc *relocs = !rel_index || !dso->adlt ? NULL : (void *)&(dso->adlt->relr_rel);
 
-	if (!relocs) {
-		for (; relr_size; relr++, relr_size -= sizeof(size_t)) {
-			if ((relr[0] & 1) == 0) {
-				reloc_addr = laddr(dso, relr[0]);
-				*reloc_addr++ += base;
-			} else {
-				int i = 0;
-				for (size_t bitmap = relr[0]; (bitmap >>= 1); i++) {
-					if (bitmap & 1)
+	for (; relr_size; relr++, relr_size -= sizeof(size_t)) {
+		if ((relr[0] & 1) == 0) {
+			reloc_addr = laddr(dso, relr[0]);
+			if (!has_relocation(dso, relr[0])) {
+				*reloc_addr += base;
+			}
+			reloc_addr++;
+		} else {
+			int i = 0;
+			for (size_t bitmap = relr[0]; (bitmap >>= 1); i++) {
+				if (bitmap & 1) {
+					if (!has_relocation(dso, (size_t)(reloc_addr + i) - base)) {
 						reloc_addr[i] += base;
-				}
-				reloc_addr += CHAR_BIT * sizeof(size_t) - 1;
-			}
-		}
-		return;
-	}
-
-	if (rel_cnt) { /* adlt */
-		size_t *rel_addr;
-		if (relocs->map == MAP_FAILED) {
-			/* We use mapping instead of malloc, because we can optimize by
-			 * decompressing only to the necessary relocs. */
-			relocs->unpack_num = 0;
-			relocs->map_len = (relr_size * CHAR_BIT * sizeof(size_t) + PAGE_SIZE - 1) & -PAGE_SIZE; 
-			relocs->map = mmap(0, relocs->map_len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-			if (relocs->map == MAP_FAILED) {
-				LD_LOGE("Error relr reloc mapping for adlt %{public}s", dso->adlt->name);
-				error("Error relr reloc mapping for adlt %s", dso->adlt->name);
-				if (runtime) {
-					longjmp(*rtld_fail, 1);
-				}
-				return;
-			}
-		}
-		/* Consider that the reloc indexes in the list are stored in
-		   ascending order. */
-		if ((adlt_relindex_t)relocs->unpack_num <= rel_index[rel_cnt - 1]) {
-			size_t *rel_addr_last = (size_t *)relocs->map + rel_index[rel_cnt - 1];
-			size_t *relr_start = relr;
-			rel_addr = (size_t *)relocs->map + relocs->unpack_num;
-			if (relocs->unpack_num) {
-				relr_size -= (size_t)relocs->unpack_offset * sizeof(size_t); 
-				relr += relocs->unpack_offset;
-			}
- 
-			for (; relr_size; relr++, relr_size -= sizeof(size_t)) {
-				if ((relr[0] & 1) == 0) {
-					if (rel_addr > rel_addr_last) {
-						break;
 					}
-					reloc_addr = laddr(dso, relr[0]);
-					*rel_addr++ = (size_t)reloc_addr++;
-				} else {
-					int i = 0;
-					for (size_t bitmap = relr[0]; (bitmap >>= 1); i++) {
-						if (bitmap & 1)
-							*rel_addr++ = (size_t)(reloc_addr + i);
-					}
-					reloc_addr += CHAR_BIT * sizeof(size_t) - 1;
 				}
 			}
-			relocs->unpack_num = rel_addr - (size_t *)relocs->map;
-			relocs->unpack_offset = relr - relr_start;
-		}
- 
-		rel_addr = (size_t *)relocs->map;
-		for (; rel_cnt; --rel_cnt) {
-			if (has_relocation(dso, (size_t)(rel_addr[*rel_index]) - base)) {
-				rel_index++;
-				continue;
-			}
-			*(size_t *)(rel_addr[*rel_index++]) += base;
+			reloc_addr += CHAR_BIT * sizeof(size_t) - 1;
 		}
 	}
 }
@@ -3853,7 +3692,7 @@ static void reloc_all(struct dso *p, const dl_extinfo *extinfo)
 		do_relocs(p, laddr(p, dyn[DT_REL]), dyn[DT_RELSZ], 2);
 		do_relocs(p, laddr(p, dyn[DT_RELA]), dyn[DT_RELASZ], 3);
 		if (!DL_FDPIC)
-			do_relr_relocs(p, laddr(p, dyn[DT_RELR]), dyn[DT_RELRSZ], 0, NULL);
+			do_relr_relocs(p, laddr(p, dyn[DT_RELR]), dyn[DT_RELRSZ]);
 
 #if defined(__aarch64__) && (!defined(__LITEOS__))
 		do_auth_relr_relocs(p, DT_AARCH64_AUTH_RELR, DT_AARCH64_AUTH_RELRSZ); // only enable in arm64
@@ -3884,7 +3723,6 @@ static void reloc_all(struct dso *p, const dl_extinfo *extinfo)
 		p->relocated = 1;
 		free_reloc_can_search_dso(p);
 	}
-	adlt_do_relocs_munmap();
 }
 
 static void release_ldso_temp(struct dso *p)
@@ -4775,9 +4613,7 @@ static int do_dlprelink_record(int memfd, const char *list_path, size_t *auxv)
 
 	for (uint64_t i = 0; i < header.dso_nr; ++i) {
 		struct dso *p = sorted_dso_list[i];
-		if (!prelink_skip_relro(p)) {
-			relro_sz += p->relro_end - p->relro_start;
-		}
+		relro_sz += p->relro_end - p->relro_start;
 	}
 
 	size_t meta_sz = (sizeof(header) + header.dso_nr * sizeof(entry) + PAGE_SIZE - 1) & -PAGE_SIZE;
@@ -4806,24 +4642,17 @@ static int do_dlprelink_record(int memfd, const char *list_path, size_t *auxv)
 	relro_sz = 0;
 	for (uint64_t i = 0; i < header.dso_nr; ++i) {
 		struct dso *p = sorted_dso_list[i];
-		bool skip_relro = prelink_skip_relro(p);
 		entry.dev = p->dev;
 		entry.ino = p->ino;
 		entry.base = p->base;
-		entry.offset = skip_relro ? PRELINK_NO_RELRO_OFFSET : meta_sz + relro_sz;
-		/* Real offsets start at meta_sz, so they never hit the marker. */
-		if (!skip_relro) {
-			relro_sz += p->relro_end - p->relro_start;
-		}
+		entry.offset = meta_sz + relro_sz;
+		relro_sz += p->relro_end - p->relro_start;
 		if (write(memfd, &entry, sizeof(entry)) < 0) {
 			error("prelink: failed to write entry to file, err=%m");
 			LD_LOGW("prelink: write entry failed, errno=%{public}d", errno);
 			free(sorted_dso_list);
 			runtime_jumper();
 			return -1;
-		}
-		if (entry.offset == PRELINK_NO_RELRO_OFFSET) {
-			continue;
 		}
 		if (pwrite(memfd, laddr(p, p->relro_start), p->relro_end - p->relro_start, entry.offset) < 0) {
 			error("prelink: failed to write relro data to file, err=%m");
@@ -5521,11 +5350,10 @@ static void prepare_lazy(struct dso *p)
 	if (dyn[DT_BIND_NOW] || (dyn[DT_FLAGS] & DF_BIND_NOW) || (flags1 & DF_1_NOW))
 		return;
 	if (__predict_false(p->adlt)) {
-		/* For adlt mode, it is assumed that there are sections of type either
-		 * SHT_REL, SHT_RELA, SHT_ANDROID_REL, or SHT_ANDROID_RELA. That is, it
-		 * is impossible to combine them. So we can use the same reloc list for
-		 * them (relaDynIndx). */
-		rel_dyn_cnt = get_adlt_library_rela_dyn(p->adlt, p->adlt_ndso_index, NULL);
+		/* For adlt mode (v1.6), the member's .rela.dyn relocations form a
+		 * slice of the merged packed section; their count is stored in the
+		 * psod (relaDynCount). */
+		rel_dyn_cnt = get_adlt_library_rela_dyn(p->adlt, p->adlt_ndso_index, NULL, NULL, NULL);
 		rel_plt_cnt = get_adlt_library_rela_plt(p->adlt, p->adlt_ndso_index, NULL);
 		n = 1 +
 		(!dyn[DT_RELSZ] ? (size_t)0 : rel_dyn_cnt <= 0 ? dyn[DT_RELSZ]/2 : (size_t)rel_dyn_cnt) +
@@ -8943,15 +8771,9 @@ static int map_gnu_relro(int fd, struct dso *dso, ssize_t *file_offset)
 	return 0;
 }
 
-static void do_prelink(struct dso *p)
+/* Share pages equal to the cached record; differing pages stay private. */
+static void prelink_share_range(void *addr, size_t relro_size, size_t cache_offset)
 {
-	/* adlt DSOs have no snapshot, so there is nothing to share. */
-	if (!prelinking || !dso_has_shared_relro(p)) {
-		return;
-	}
-
-	struct relro_cache_entry *entry = &relro_cache_entries[p->relro_cache_index];
-	size_t relro_size = p->relro_end - p->relro_start;
 	size_t relro_pages = relro_size / PAGE_SIZE;
 	size_t nr_diff = 0;
 	unsigned char *diff = calloc(relro_pages, 1);
@@ -8960,14 +8782,14 @@ static void do_prelink(struct dso *p)
 	}
 
 	for (size_t i = 0; i < relro_pages; ++i) {
-		if (memcmp(laddr(p, p->relro_start + i * PAGE_SIZE), relro_cache_base + entry->offset + i * PAGE_SIZE, PAGE_SIZE)) {
+		if (memcmp((unsigned char *)addr + i * PAGE_SIZE, relro_cache_base + cache_offset + i * PAGE_SIZE, PAGE_SIZE)) {
 			diff[i] = 1;
 			nr_diff++;
 		}
 	}
 
 	if (nr_diff == 0) {
-		if (mmap(laddr(p, p->relro_start), relro_size, PROT_READ, MAP_PRIVATE | MAP_FIXED, relro_cache_fd, entry->offset) == MAP_FAILED) {
+		if (mmap(addr, relro_size, PROT_READ, MAP_PRIVATE | MAP_FIXED, relro_cache_fd, cache_offset) == MAP_FAILED) {
 			LD_LOGW("prelink: relro sharing mmap failed, errno=%{public}d", errno);
 		}
 		free(diff);
@@ -8978,7 +8800,7 @@ static void do_prelink(struct dso *p)
 	}
 
 	/* Partial relro sharing. */
-	unsigned char *tmp = mmap(NULL, relro_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, relro_cache_fd, entry->offset);
+	unsigned char *tmp = mmap(NULL, relro_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, relro_cache_fd, cache_offset);
 	if (tmp == MAP_FAILED) {
 		LD_LOGW("prelink: relro partial sharing mmap failed, errno=%{public}d", errno);
 		free(diff);
@@ -8987,12 +8809,12 @@ static void do_prelink(struct dso *p)
 
 	for (size_t i = 0; i < relro_pages; ++i) {
 		if (diff[i]) {
-			memcpy(tmp + i * PAGE_SIZE, laddr(p, p->relro_start + i * PAGE_SIZE), PAGE_SIZE);
+			memcpy(tmp + i * PAGE_SIZE, (unsigned char *)addr + i * PAGE_SIZE, PAGE_SIZE);
 		}
 	}
 	free(diff);
 
-	if (mremap(tmp, relro_size, relro_size, MREMAP_MAYMOVE | MREMAP_FIXED, laddr(p, p->relro_start)) == MAP_FAILED) {
+	if (mremap(tmp, relro_size, relro_size, MREMAP_MAYMOVE | MREMAP_FIXED, addr) == MAP_FAILED) {
 		LD_LOGW("prelink: relro partial sharing mremap failed, errno=%{public}d", errno);
 		if (munmap(tmp, relro_size) < 0) {
 			LD_LOGW("prelink: relro partial sharing munmap failed, errno=%{public}d", errno);
@@ -9000,9 +8822,51 @@ static void do_prelink(struct dso *p)
 	}
 }
 
+/* The merged library records its whole PT_GNU_RELRO as one snapshot; each
+ * nDSO shares only its sub-range, at the matching offset inside it. */
+static void do_prelink_adlt(struct dso *p)
+{
+	size_t relro_start;
+	size_t relro_end;
+	size_t cache_offset;
+	size_t i;
+	const struct adlt *a = p->adlt;
+
+	if (!a->relro_ranges || p->adlt_ndso_index < 0 ||
+	    (uint32_t)p->adlt_ndso_index >= a->relro_ranges_nr) {
+		return;
+	}
+	i = (size_t)p->adlt_ndso_index;
+	relro_start = a->relro_ranges[i].start;
+	relro_end = a->relro_ranges[i].end;
+	if (!relro_start || relro_end <= relro_start) {
+		return;
+	}
+	cache_offset = (size_t)relro_cache_entries[p->relro_cache_index].offset +
+		       (relro_start - (size_t)a->relro_start);
+	prelink_share_range(laddr(p, relro_start), relro_end - relro_start, cache_offset);
+}
+
+static void do_prelink(struct dso *p)
+{
+	if (!prelinking || !dso_has_shared_relro(p)) {
+		return;
+	}
+	if (p->adlt) {
+		do_prelink_adlt(p);
+		return;
+	}
+
+	struct relro_cache_entry *entry = &relro_cache_entries[p->relro_cache_index];
+	prelink_share_range(laddr(p, p->relro_start), p->relro_end - p->relro_start, (size_t)entry->offset);
+}
+
 static void handle_relro_sharing(struct dso *p, const dl_extinfo *extinfo, ssize_t *relro_fd_offset)
 {
 	if (extinfo == NULL) {
+		return;
+	}
+	if (p->adlt) {
 		return;
 	}
 	if (extinfo->flag & DL_EXT_WRITE_RELRO) {

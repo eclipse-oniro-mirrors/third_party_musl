@@ -20,3 +20,19 @@ int prelink_dedup_a(void)
 }
 
 int prelink_dedup_a_data = 1;
+
+/*
+ * Initialized function pointer: lands in .data.rel.ro, i.e. inside this
+ * nDSO's own PT_GNU_RELRO sub-range, so the test can locate a page that the
+ * loader must share from the relro cache. Must be const: a writable pointer
+ * stays in .data and never enters RELRO.
+ */
+int (*const prelink_dedup_a_relro_ptr)(void) = prelink_dedup_a;
+
+/*
+ * Gives the merged library a PT_OHOS_RANDOMDATA segment so the randomdata
+ * case is exercised for real. It is a common section, not part of this nDSO's
+ * relro sub-range.
+ */
+__attribute__((section(".ohos.randomdata"), used))
+unsigned char prelink_dedup_a_randomdata[32];
