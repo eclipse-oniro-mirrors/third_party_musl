@@ -237,30 +237,62 @@ static void signal_chain_handler(int signo, siginfo_t* siginfo, void* ucontext_r
             } else {
                 call_tl_lock_dump = &call_tl_lock_stub;
             }
-            SIGCHAIN_PRINT_WARN("%{public}s call %{public}d rd sigchain action for signal: %{public}d"
-                " sca_sigaction=%{public}llx noreturn=%{public}d "
-                "FREEZE_signo_%{public}d thread_list_lock_status:%{public}d "
-                "tl_lock_count=%{public}d tl_lock_waiters=%{public}d "
-                "tl_lock_tid_fail=%{public}d tl_lock_count_tid=%{public}d "
-                "tl_lock_count_fail=%{public}d tl_lock_count_tid_sub=%{public}d "
-                "thread_list_lock_after_lock=%{public}d thread_list_lock_pre_unlock=%{public}d "
-                "thread_list_lock_pthread_exit=%{public}d thread_list_lock_tid_overlimit=%{public}d "
-                "tl_lock_unlock_count=%{public}d "
-                "__pthread_gettid_np_tl_lock=%{public}d "
-                "__pthread_exit_tl_lock=%{public}d "
-                "__pthread_create_tl_lock=%{public}d "
-                "__pthread_key_delete_tl_lock=%{public}d "
-                "__synccall_tl_lock=%{public}d "
-                "__membarrier_tl_lock=%{public}d "
-                "install_new_tls_tl_lock=%{public}d "
-                "set_syscall_hooks_tl_lock=%{public}d "
-                "set_syscall_hooks_linux_tl_lock=%{public}d "
-                "fork_tl_lock=%{public}d "
-                "register_count=%{public}d "
-                "__custom_hook_flag=%{public}d"
-                "g_dlcloseLockStatus=%{public}d"
-                "g_dlcloseLockLastExitTid=%{public}d"
-                "g_dlcloseLockLastExitSoName=%{public}s",
+            /* Field label mapping (shortened to fit HiLog 1024-byte format limit):
+             * sig          <- signal
+             * act          <- sca_sigaction
+             * noret        <- noreturn
+             * tl_status    <- thread_list_lock_status
+             * tl_cnt       <- tl_lock_count
+             * tl_wtr       <- tl_lock_waiters
+             * tl_tid_fail  <- tl_lock_tid_fail
+             * tl_cnt_tid   <- tl_lock_count_tid
+             * tl_cnt_fail  <- tl_lock_count_fail
+             * tl_cnt_tid_sub <- tl_lock_count_tid_sub
+             * tl_aft_lck   <- thread_list_lock_after_lock
+             * tl_pre_unl   <- thread_list_lock_pre_unlock
+             * tl_pthread_exit <- thread_list_lock_pthread_exit
+             * tl_tid_over  <- thread_list_lock_tid_overlimit
+             * tl_unl_cnt   <- tl_lock_unlock_count
+             * gettid_tl    <- __pthread_gettid_np_tl_lock
+             * exit_tl      <- __pthread_exit_tl_lock
+             * create_tl    <- __pthread_create_tl_lock
+             * key_del_tl   <- __pthread_key_delete_tl_lock
+             * synccall_tl  <- __synccall_tl_lock
+             * membarrier_tl <- __membarrier_tl_lock
+             * new_tls_tl   <- install_new_tls_tl_lock
+             * set_hooks_tl <- set_syscall_hooks_tl_lock
+             * set_hooks_linux_tl <- set_syscall_hooks_linux_tl_lock
+             * fork_tl      <- fork_tl_lock
+             * reg_cnt      <- register_count
+             * hook_flag    <- __custom_hook_flag
+             * dlclose_st   <- g_dlcloseLockStatus
+             * dlclose_tid  <- g_dlcloseLockLastExitTid
+             * dlclose_so   <- g_dlcloseLockLastExitSoName
+             */
+            SIGCHAIN_PRINT_WARN("%{public}s call %{public}d rd sigchain for sig:%{public}d"
+                " act=%{public}llx noret=%{public}d "
+                "FREEZE_signo_%{public}d tl_status:%{public}d "
+                "tl_cnt=%{public}d tl_wtr=%{public}d "
+                "tl_tid_fail=%{public}d tl_cnt_tid=%{public}d "
+                "tl_cnt_fail=%{public}d tl_cnt_tid_sub=%{public}d "
+                "tl_aft_lck=%{public}d tl_pre_unl=%{public}d "
+                "tl_pthread_exit=%{public}d tl_tid_over=%{public}d "
+                "tl_unl_cnt=%{public}d "
+                "gettid_tl=%{public}d "
+                "exit_tl=%{public}d "
+                "create_tl=%{public}d "
+                "key_del_tl=%{public}d "
+                "synccall_tl=%{public}d "
+                "membarrier_tl=%{public}d "
+                "new_tls_tl=%{public}d "
+                "set_hooks_tl=%{public}d "
+                "set_hooks_linux_tl=%{public}d "
+                "fork_tl=%{public}d "
+                "reg_cnt=%{public}d "
+                "hook_flag=%{public}d "
+                "dlclose_st=%{public}d "
+                "dlclose_tid=%{public}d "
+                "dlclose_so=%{public}s",
                 __func__, idx, signo, (unsigned long long)sig_chains[signo - 1].sca_special_actions[idx].sca_sigaction,
                 noreturn, signo, thread_list_lock_status,
                 get_tl_lock_count(), get_tl_lock_waiters(), get_tl_lock_tid_fail(), get_tl_lock_count_tid(),
