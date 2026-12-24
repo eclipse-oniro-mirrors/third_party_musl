@@ -1,16 +1,43 @@
 #include <stdlib.h>
+#include <errno.h>
+#include <math.h>
 #include "shgetc.h"
 #include "floatscan.h"
 #include "stdio_impl.h"
 
-static long double strtox(const char *s, char **p, int prec)
+static void strtox_set_range(ldouble_t y, int prec)
+{
+	if (isinf(y)) {
+		return;
+	}
+	switch (prec) {
+	case 0:
+		if (isinf((float)y)) {
+			errno = ERANGE;
+		}
+		break;
+	case 1:
+		if (isinf((double)y)) {
+			errno = ERANGE;
+		}
+		break;
+	default:
+		if (isinf((long double)y)) {
+			errno = ERANGE;
+		}
+		break;
+	}
+}
+
+static ldouble_t strtox(const char *s, char **p, int prec)
 {
 	FILE f;
 	sh_fromstring(&f, s);
 	shlim(&f, 0);
-	long double y = __floatscan(&f, prec, 1);
+	ldouble_t y = __floatscan(&f, prec, 1);
 	off_t cnt = shcnt(&f);
 	if (p) *p = cnt ? (char *)s + cnt : (char *)s;
+	strtox_set_range(y, prec);
 	return y;
 }
 
@@ -26,7 +53,7 @@ double strtod(const char *restrict s, char **restrict p)
 
 long double strtold(const char *restrict s, char **restrict p)
 {
-	return strtox(s, p, 2);
+	return (long double)strtox(s, p, 2);
 }
 
 weak_alias(strtof, strtof_l);
