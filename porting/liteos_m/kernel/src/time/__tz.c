@@ -229,6 +229,9 @@ const char *__tm_to_tzname(const struct tm *tm)
 	if (p != __utc && p != __tzname[0] && p != __tzname[1] &&
 	    (!zi || (uintptr_t)p-(uintptr_t)abbrevs >= abbrevs_end - abbrevs))
 		p = "";
+	if (p == NULL) {
+		p = "";
+	}
 	UNLOCK();
 	return p;
 }
