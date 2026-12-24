@@ -184,6 +184,10 @@ const char *__strftime_fmt_1(char (*s)[100], size_t *l, int f, const struct tm *
 			return "";
 		}
 		fmt = __tm_to_tzname(tm);
+		if (fmt == NULL) {
+			*l = 0;
+			return "";
+		}
 		goto string;
 	case '%':
 		*l = 1;
