@@ -3828,6 +3828,12 @@ void __pthread_mutex_unlock_atfork(int who)
 		// notifier_lock will has wrong r/w status before child process call execve.
 		// so reset notifier_lock to make sure child process can use this lock rightly
 		__pthread__rwlock_unlock_inner(&notifier_lock);
+		// If a thread holds dl_phdr_lock (inside dl_iterate_phdr callback) and
+		// another thread calls fork, the child process inherits dl_phdr_lock in
+		// locked state. Since fork only copies the calling thread, no thread in
+		// the child will ever unlock it, causing dl_iterate_phdr to deadlock.
+		// dl_phdr_lock is a NORMAL mutex, so zeroing restores its initial state.
+		__pthread_mutex_unlock_normal_inner(&dl_phdr_lock);
 	}
 }
 
