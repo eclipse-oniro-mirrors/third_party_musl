@@ -12,8 +12,7 @@ size_t __stdio_write(FILE *f, const unsigned char *buf, size_t len)
 	int iovcnt = 2;
 	ssize_t cnt;
 	for (;;) {
-        cnt = write(f->fd, iov[0].iov_base, iov[0].iov_len);
-		if (0 != iov[1].iov_len)  cnt += write(f->fd, iov[1].iov_base, iov[1].iov_len);
+		cnt = writev(f->fd, iov, iovcnt);
 		if (cnt == rem) {
 			f->wend = f->buf + f->buf_size;
 			f->wpos = f->wbase = f->buf;
@@ -25,11 +24,16 @@ size_t __stdio_write(FILE *f, const unsigned char *buf, size_t len)
 			return iovcnt == 2 ? 0 : len-iov[0].iov_len;
 		}
 		rem -= cnt;
-		if (cnt > iov[0].iov_len) {
+		while (iovcnt > 0 && (size_t)cnt >= iov[0].iov_len) {
 			cnt -= iov[0].iov_len;
-			iov++; iovcnt--;
+			iov++;
+			iovcnt--;
+		}
+		if (iovcnt == 0) {
+			break;
 		}
 		iov[0].iov_base = (char *)iov[0].iov_base + cnt;
-		iov[0].iov_len -= cnt;
+		iov[0].iov_len -= (size_t)cnt;
 	}
+	return len;
 }

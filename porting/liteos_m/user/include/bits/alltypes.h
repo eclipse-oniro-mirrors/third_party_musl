@@ -76,12 +76,28 @@ typedef _Reg register_t;
 #endif
 
 #if defined(__NEED_time_t) && !defined(__DEFINED_time_t)
+#ifdef __LITEOS__
+#if defined(__LP64__) || defined(LOSCFG_LIB_LIBC_COMPAT_WIDTH64)
 typedef _Int64 time_t;
+#else
+typedef long time_t;
+#endif
+#else
+typedef _Int64 time_t;
+#endif
 #define __DEFINED_time_t
 #endif
 
 #if defined(__NEED_suseconds_t) && !defined(__DEFINED_suseconds_t)
+#ifdef __LITEOS__
+#if defined(__LP64__) || defined(LOSCFG_LIB_LIBC_COMPAT_WIDTH64)
 typedef _Int64 suseconds_t;
+#else
+typedef long suseconds_t;
+#endif
+#else
+typedef _Int64 suseconds_t;
+#endif
 #define __DEFINED_suseconds_t
 #endif
 

@@ -18,6 +18,10 @@ typedef struct {
 	volatile int __val[4*sizeof(long)/sizeof(int)];
 } sem_t;
 
+struct posix_sem {
+	void *sem;
+};
+
 int    sem_close(sem_t *);
 int    sem_destroy(sem_t *);
 int    sem_getvalue(sem_t *__restrict, int *__restrict);

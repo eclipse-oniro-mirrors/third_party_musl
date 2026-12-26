@@ -86,12 +86,33 @@ typedef _Reg register_t;
 #endif
 
 #if defined(__NEED_time_t) && !defined(__DEFINED_time_t)
+#ifdef __LITEOS__
+#if defined(__LP64__) || defined(LOSCFG_LIB_LIBC_COMPAT_WIDTH64)
 typedef _Int64 time_t;
+#else
+typedef long time_t;
+#endif
+#else
+typedef _Int64 time_t;
+#endif
 #define __DEFINED_time_t
 #endif
 
+#if defined(__NEED_useconds_t) && !defined(__DEFINED_useconds_t)
+typedef unsigned int useconds_t;
+#define __DEFINED_useconds_t
+#endif
+
 #if defined(__NEED_suseconds_t) && !defined(__DEFINED_suseconds_t)
+#ifdef __LITEOS__
+#if defined(__LP64__) || defined(LOSCFG_LIB_LIBC_COMPAT_WIDTH64)
 typedef _Int64 suseconds_t;
+#else
+typedef long suseconds_t;
+#endif
+#else
+typedef _Int64 suseconds_t;
+#endif
 #define __DEFINED_suseconds_t
 #endif
 
@@ -485,6 +506,17 @@ typedef struct {
 #if defined(__NEED_pthread_barrier_t) && !defined(__DEFINED_pthread_barrier_t)
 typedef struct { union { int __i[sizeof(long)==8?8:5]; volatile int __vi[sizeof(long)==8?8:5]; void *__p[sizeof(long)==8?4:5]; } __u; } pthread_barrier_t;
 #define __DEFINED_pthread_barrier_t
+#endif
+
+#ifdef __LITEOS__
+#if defined(__NEED_ldouble_t) && !defined(__DEFINED_ldouble_t)
+#ifdef LOSCFG_SUPPORT_LONG_DOUBLE
+typedef long double ldouble_t;
+#else
+typedef double ldouble_t;
+#endif
+#define __DEFINED_ldouble_t
+#endif
 #endif
 
 

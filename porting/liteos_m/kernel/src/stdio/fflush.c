@@ -1,4 +1,5 @@
 #include "stdio_impl.h"
+#include <unistd.h>
 
 /* stdout.c will override this if linked */
 static FILE *volatile dummy = 0;
@@ -34,7 +35,7 @@ int __fflush(FILE *f)
 	}
 
 	/* If reading, sync position, per POSIX */
-	if (f->rpos != f->rend) lseek(f->fd, f->rpos-f->rend, SEEK_CUR);
+	if (f->rpos != f->rend) lseek(f->fd, (off_t)(f->rpos-f->rend), SEEK_CUR);
 
 	/* Clear read and write modes */
 	f->wpos = f->wbase = f->wend = 0;

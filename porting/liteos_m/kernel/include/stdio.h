@@ -10,6 +10,9 @@ extern "C" {
 #define __NEED_FILE
 #define __NEED___isoc_va_list
 #define __NEED_size_t
+#ifdef __LITEOS__
+#define __NEED_ldouble_t
+#endif
 
 #if __STDC_VERSION__ < 201112L
 #define __NEED_struct__IO_FILE
@@ -25,10 +28,21 @@ extern "C" {
 
 #include <bits/alltypes.h>
 
+#ifdef __LITEOS__
+#undef NULL
 #ifdef __cplusplus
 #define NULL 0L
 #else
 #define NULL ((void*)0)
+#endif
+#else
+#if __cplusplus >= 201103L
+#define NULL nullptr
+#elif defined(__cplusplus)
+#define NULL 0L
+#else
+#define NULL ((void*)0)
+#endif
 #endif
 
 #undef EOF

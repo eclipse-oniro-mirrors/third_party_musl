@@ -1,3 +1,4 @@
+#ifndef LOSCFG_FS_VFS
 #include <stdio.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -9,3 +10,4 @@ int remove(const char *path)
 	if (r==-EISDIR) r = rmdir(path);
 	return r;
 }
+#endif
