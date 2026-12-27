@@ -6,10 +6,14 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdlib.h>
+#ifdef MUSL_PRINTF_WCHAR
 #include <wchar.h>
+#endif
 #include <inttypes.h>
-#include <math.h>
 #include <float.h>
+#ifdef MUSL_PRINTF_FLOAT
+#include <math.h>
+#endif
 #include <sys/ioctl.h>
 
 /* Some useful macros */
@@ -33,11 +37,16 @@
  * in by limit.h to avoid conflicts with the following enum definition. */
 #define CHAR _CHAR
 
-/* State machine to accept length modifiers + conversion specifiers.
- * Result is 0 on failure, or an argument type to pop on success. */
+/*
+ * State machine to accept length modifiers + conversion specifiers.
+ * Result is 0 on failure, or an argument type to pop on success.
+ */
 
 enum {
-	BARE, LPRE, LLPRE, HPRE, HHPRE, BIGLPRE,
+	BARE, LPRE, LLPRE, HPRE, HHPRE,
+#ifdef MUSL_PRINTF_FLOAT
+	BIGLPRE,
+#endif
 	ZTPRE, JPRE,
 	STOP,
 	PTR, INT, UINT, ULLONG,
@@ -55,19 +64,34 @@ static const unsigned char states[]['z'-'A'+1] = {
 	{ /* 0: bare types */
 		S('d') = INT, S('i') = INT,
 		S('o') = UINT, S('u') = UINT, S('x') = UINT, S('X') = UINT,
+#ifdef MUSL_PRINTF_FLOAT
 		S('e') = DBL, S('f') = DBL, S('g') = DBL, S('a') = DBL,
 		S('E') = DBL, S('F') = DBL, S('G') = DBL, S('A') = DBL,
-		S('c') = CHAR, S('C') = INT,
-		S('s') = PTR, S('S') = PTR, S('p') = UIPTR, S('n') = PTR,
+#endif
+		S('c') = CHAR, S('s') = PTR,
+#ifdef MUSL_PRINTF_WCHAR
+		S('C') = INT, S('S') = PTR,
+#endif
+		S('p') = UIPTR, S('n') = PTR,
+#ifdef MUSL_PRINTF_ERRNO
 		S('m') = NOARG,
-		S('l') = LPRE, S('h') = HPRE, S('L') = BIGLPRE,
+#endif
+		S('l') = LPRE, S('h') = HPRE,
+#ifdef MUSL_PRINTF_FLOAT
+		S('L') = BIGLPRE,
+#endif
 		S('z') = ZTPRE, S('j') = JPRE, S('t') = ZTPRE,
 	}, { /* 1: l-prefixed */
 		S('d') = LONG, S('i') = LONG,
 		S('o') = ULONG, S('u') = ULONG, S('x') = ULONG, S('X') = ULONG,
+#ifdef MUSL_PRINTF_FLOAT
 		S('e') = DBL, S('f') = DBL, S('g') = DBL, S('a') = DBL,
 		S('E') = DBL, S('F') = DBL, S('G') = DBL, S('A') = DBL,
-		S('c') = INT, S('s') = PTR, S('n') = PTR,
+#endif
+#ifdef MUSL_PRINTF_WCHAR
+		S('c') = INT, S('s') = PTR,
+#endif
+		S('n') = PTR,
 		S('l') = LLPRE,
 	}, { /* 2: ll-prefixed */
 		S('d') = LLONG, S('i') = LLONG,
@@ -85,10 +109,12 @@ static const unsigned char states[]['z'-'A'+1] = {
 		S('o') = UCHAR, S('u') = UCHAR,
 		S('x') = UCHAR, S('X') = UCHAR,
 		S('n') = PTR,
+#ifdef MUSL_PRINTF_FLOAT
 	}, { /* 5: L-prefixed */
 		S('e') = LDBL, S('f') = LDBL, S('g') = LDBL, S('a') = LDBL,
 		S('E') = LDBL, S('F') = LDBL, S('G') = LDBL, S('A') = LDBL,
 		S('n') = PTR,
+#endif
 	}, { /* 6: z- or t-prefixed (assumed to be same size) */
 		S('d') = PDIFF, S('i') = PDIFF,
 		S('o') = SIZET, S('u') = SIZET,
@@ -130,8 +156,10 @@ static void pop_arg(union arg *arg, int type, va_list *ap)
 	break; case UMAX:	arg->i = va_arg(*ap, uintmax_t);
 	break; case PDIFF:	arg->i = va_arg(*ap, ptrdiff_t);
 	break; case UIPTR:	arg->i = (uintptr_t)va_arg(*ap, void *);
+#ifdef MUSL_PRINTF_FLOAT
 	break; case DBL:	arg->f = va_arg(*ap, double);
 	break; case LDBL:	arg->f = va_arg(*ap, ldouble_t);
+#endif
 	}
 }
 
@@ -175,6 +203,7 @@ static char *fmt_u(uintmax_t x, char *s)
 	return s;
 }
 
+#ifdef MUSL_PRINTF_FLOAT
 /* Do not override this check. The floating point printing code below
  * depends on the float.h constants being right. If they are wrong, it
  * may overflow the stack. */
@@ -427,6 +456,7 @@ static int fmt_fp(FILE *f, ldouble_t y, int w, int p, int fl, int t)
 
 	return MAX(w, pl+l);
 }
+#endif
 
 static int getint(char **s) {
 	int i;
@@ -450,8 +480,10 @@ static int printf_core(FILE *f, const char *fmt, va_list *ap, union arg *nl_arg,
 	char buf[sizeof(uintmax_t)*3+3+LDBL_MANT_DIG/4];
 	const char *prefix;
 	int t, pl;
+#ifdef MUSL_PRINTF_WCHAR
 	wchar_t wc[2], *ws;
 	char mb[4];
+#endif
 #ifdef LOSCFG_FS_VFS
 	struct winsize wsz;
 
@@ -552,8 +584,10 @@ static int printf_core(FILE *f, const char *fmt, va_list *ap, union arg *nl_arg,
 		pl = 0;
 		t = s[-1];
 
+#ifdef MUSL_PRINTF_WCHAR
 		/* Transform ls,lc -> S,C */
 		if (ps && (t&15)==3) t&=~32;
+#endif
 
 		/* - and 0 flags are mutually exclusive */
 		if (fl & LEFT_ADJ) fl &= ~ZERO_PAD;
@@ -606,8 +640,10 @@ static int printf_core(FILE *f, const char *fmt, va_list *ap, union arg *nl_arg,
 			*(a=z-(p=1))=arg.i;
 			fl &= ~ZERO_PAD;
 			break;
+#ifdef MUSL_PRINTF_ERRNO
 		case 'm':
 			if (1) a = strerror(errno); else
+#endif
 		case 's':
 			a = arg.p ? arg.p : "(null)";
 			z = a + strnlen(a, p<0 ? INT_MAX : p);
@@ -615,6 +651,7 @@ static int printf_core(FILE *f, const char *fmt, va_list *ap, union arg *nl_arg,
 			p = z-a;
 			fl &= ~ZERO_PAD;
 			break;
+#ifdef MUSL_PRINTF_WCHAR
 		case 'C':
 			wc[0] = arg.i;
 			wc[1] = 0;
@@ -633,12 +670,15 @@ static int printf_core(FILE *f, const char *fmt, va_list *ap, union arg *nl_arg,
 			pad(f, ' ', w, p, fl^LEFT_ADJ);
 			l = w>p ? w : p;
 			continue;
+#endif
+#ifdef MUSL_PRINTF_FLOAT
 		case 'e': case 'f': case 'g': case 'a':
 		case 'E': case 'F': case 'G': case 'A':
 			if (xp && p<0) goto overflow;
 			l = fmt_fp(f, arg.f, w, p, fl, t);
 			if (l<0) goto overflow;
 			continue;
+#endif
 		}
 
 		if (p < z-a) p = z-a;

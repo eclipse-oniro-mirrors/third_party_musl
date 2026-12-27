@@ -9,8 +9,10 @@
 char *strptime(const char *restrict s, const char *restrict f, struct tm *restrict tm)
 {
 	int i, w, neg, adj, min, range, *dest, dummy;
+#ifdef MUSL_STRPTIME_LOCALE
 	const char *ex;
 	size_t len;
+#endif
 	int want_century = 0, century = 0, relyear = 0;
 	while (*f) {
 		if (*f != '%') {
@@ -31,6 +33,7 @@ char *strptime(const char *restrict s, const char *restrict f, struct tm *restri
 		}
 		adj=0;
 		switch (*f++) {
+#ifdef MUSL_STRPTIME_LOCALE
 		case 'a': case 'A':
 			dest = &tm->tm_wday;
 			min = ABDAY_1;
@@ -45,6 +48,7 @@ char *strptime(const char *restrict s, const char *restrict f, struct tm *restri
 			s = strptime(s, nl_langinfo(D_T_FMT), tm);
 			if (!s) return 0;
 			break;
+#endif
 		case 'C':
 			dest = &century;
 			if (w<0) w=2;
@@ -89,6 +93,7 @@ char *strptime(const char *restrict s, const char *restrict f, struct tm *restri
 		case 'n': case 't':
 			for (; *s && isspace(*s); s++);
 			break;
+#ifdef MUSL_STRPTIME_LOCALE
 		case 'p':
 			ex = nl_langinfo(AM_STR);
 			len = strlen(ex);
@@ -110,6 +115,7 @@ char *strptime(const char *restrict s, const char *restrict f, struct tm *restri
 			s = strptime(s, nl_langinfo(T_FMT_AMPM), tm);
 			if (!s) return 0;
 			break;
+#endif
 		case 'R':
 			s = strptime(s, "%H:%M", tm);
 			if (!s) return 0;
@@ -135,6 +141,7 @@ char *strptime(const char *restrict s, const char *restrict f, struct tm *restri
 			min = 0;
 			range = 7;
 			goto numeric_range;
+#ifdef MUSL_STRPTIME_LOCALE
 		case 'x':
 			s = strptime(s, nl_langinfo(D_FMT), tm);
 			if (!s) return 0;
@@ -143,6 +150,7 @@ char *strptime(const char *restrict s, const char *restrict f, struct tm *restri
 			s = strptime(s, nl_langinfo(T_FMT), tm);
 			if (!s) return 0;
 			break;
+#endif
 		case 'y':
 			dest = &relyear;
 			w = 2;
@@ -181,6 +189,7 @@ char *strptime(const char *restrict s, const char *restrict f, struct tm *restri
 			if (neg) *dest = -*dest;
 			*dest -= adj;
 			goto update;
+#ifdef MUSL_STRPTIME_LOCALE
 		symbolic_range:
 			for (i=2*range-1; i>=0; i--) {
 				ex = nl_langinfo(min+i);
@@ -192,6 +201,7 @@ char *strptime(const char *restrict s, const char *restrict f, struct tm *restri
 			}
 			if (i<0) return 0;
 			goto update;
+#endif
 		update:
 			//FIXME
 			;

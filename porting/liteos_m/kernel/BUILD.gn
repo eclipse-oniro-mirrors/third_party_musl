@@ -36,6 +36,39 @@ libm = "musl-m"
 
 LITEOS_MENUCONFIG_H = rebase_path("$root_out_dir/config.h")
 
+# A format is dropped only when config.gni marks its option as not set.
+# A kernel configuration without the option keeps the format.
+config_gni = read_file("$root_out_dir/config.gni", "string")
+
+format_options = [
+  [
+    "LOSCFG_MUSL_PRINTF_FLOAT",
+    "MUSL_PRINTF_FLOAT",
+  ],
+  [
+    "LOSCFG_MUSL_PRINTF_WCHAR",
+    "MUSL_PRINTF_WCHAR",
+  ],
+  [
+    "LOSCFG_MUSL_PRINTF_ERRNO",
+    "MUSL_PRINTF_ERRNO",
+  ],
+  [
+    "LOSCFG_MUSL_STRPTIME_LOCALE",
+    "MUSL_STRPTIME_LOCALE",
+  ],
+]
+
+config("musl_features") {
+  defines = []
+  foreach(option, format_options) {
+    if (string_replace(config_gni, "# ${option[0]} is not set", "") ==
+        config_gni) {
+      defines += [ option[1] ]
+    }
+  }
+}
+
 config("include") {
   include_dirs = [ "include" ]
 }
@@ -96,7 +129,10 @@ static_library(libc) {
   # los_config's coverage flags to it), so the coverage config has to be
   # pulled in explicitly. The config itself no-ops when
   # LOSCFG_TEST_KERNEL_COVERAGE is off.
-  configs += [ "//kernel/liteos_m/testsuites:kernel_test_coverage" ]
+  configs += [
+    ":musl_features",
+    "//kernel/liteos_m/testsuites:kernel_test_coverage",
+  ]
 
   public_configs = [ ":include" ]
 }
