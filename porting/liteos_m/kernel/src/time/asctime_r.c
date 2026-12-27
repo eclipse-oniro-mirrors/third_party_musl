@@ -1,14 +1,18 @@
 #include <time.h>
 #include <stdio.h>
-#include <langinfo.h>
-#include "locale_impl.h"
 //#include "atomic.h"
 
 char *__asctime_r(const struct tm *restrict tm, char *restrict buf)
 {
+	/* The C locale is the only locale, so the abbreviations are kept
+	 * here instead of being fetched through nl_langinfo. */
+	static const char days[] = "SunMonTueWedThuFriSat";
+	static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+	const char *day = (unsigned)tm->tm_wday < 7 ? days + 3*tm->tm_wday : "???";
+	const char *month = (unsigned)tm->tm_mon < 12 ? months + 3*tm->tm_mon : "???";
+
 	if (snprintf(buf, 26, "%.3s %.3s%3d %.2d:%.2d:%.2d %d\n",
-		__nl_langinfo_l(ABDAY_1+tm->tm_wday, C_LOCALE),
-		__nl_langinfo_l(ABMON_1+tm->tm_mon, C_LOCALE),
+		day, month,
 		tm->tm_mday, tm->tm_hour,
 		tm->tm_min, tm->tm_sec,
 		1900 + tm->tm_year) >= 26)
