@@ -19,6 +19,8 @@
 // feature ADLT segment type
 #define PT_ADLT                  0x6788FC61
 
+#define EMU_HASH_VAL 0xb155b3e1
+
 #if UINTPTR_MAX == 0xffffffff
 typedef Elf32_Off adlt_index_t;
 #else
@@ -88,7 +90,7 @@ static ssize_t merge_sort_arrays(adlt_phindex_t **ph_indexes, ssize_t ph_count,
 static bool replace_to_adlt_duplicate(struct dso *dso, Sym **sym, const char **name);
 static bool replace_to_adlt_duplicate2(struct dso *dso, Sym **sym, const char **name);
 static bool is_adlt_partly_load();
-static bool is_adlt_dso_sym(struct dso *dso, uint32_t idx);
+static __always_inline bool is_adlt_dso_sym(struct dso *dso, uint32_t idx);
 static void add_adlt(struct adlt* adlt);
 static void del_adlt_from_gadlt(struct adlt* adlt);
 static bool is_same_adlt(struct adlt* adlt, struct stat* st);
@@ -773,14 +775,8 @@ static ssize_t get_adlt_objects_num(struct adlt *adlt)
 	return -1;
 }
 
-static bool is_adlt_dso_sym(struct dso *dso, uint32_t idx)
+static __always_inline bool is_adlt_dso_sym(struct dso *dso, uint32_t idx)
 {
-	// struct adlt_dso_sym_index *sym_idx;
-	// uint64_t i;
-
-    if (__predict_true(!dso->adlt)) {
-        return true;
-    }
     return dso->adlt->sym_dso_Idx_map[idx] == (uint8_t)dso->adlt_ndso_index;
 }
 
@@ -1635,7 +1631,7 @@ static inline void adlt_sym_cache_clean(void)
 	}
 }
 
-static Sym *adlt_find_sym(struct dso *dso, struct verinfo *verinfo, 
+static __always_inline Sym *adlt_find_sym(struct dso *dso, struct verinfo *verinfo, 
                                 struct sym_info_pair *s_info_g, struct sym_info_pair *s_info_s,
                                 uint32_t* ght, size_t ghm, uint32_t gho, uint32_t gh)
 {
@@ -1675,7 +1671,7 @@ static Sym *adlt_find_sym(struct dso *dso, struct verinfo *verinfo,
 		symbols are not allowed in a merged so during runtime(except __emutls_get_address, for version compatibility).
 	   This constraint is also checked and reported by the compiler.
 	*/
-	if (__predict_false(verinfo->s != NULL && strcmp(verinfo->s, "__emutls_get_address") == 0)) {
+	if (__predict_false((EMU_HASH_VAL == gh) && strcmp(verinfo->s, "__emutls_get_address") == 0)) {
 		return adlt_lookup_unique_sym(dso, verinfo);
 	}
 	return NULL;
@@ -1755,7 +1751,7 @@ void init_entry(struct adlt_got_entry *entry, Shdr *sh) {return;};
 void init_gotentry(struct adlt *adlt, Shdr *sh, struct loadtask *task, unsigned char *shstr_addr) {return;};
 static void adlt_clean_dso_flag(struct adlt_got_entry *entry, ssize_t ndso_index) {return;};
 static inline void adlt_sym_cache_clean() {return;};
-static Sym *adlt_find_sym(struct dso *dso, struct verinfo *verinfo, 
+static __always_inline Sym *adlt_find_sym(struct dso *dso, struct verinfo *verinfo, 
                                 struct sym_info_pair *s_info_g, struct sym_info_pair *s_info_s,
                                 uint32_t* ght, size_t ghm, uint32_t gho, uint32_t gh) {return NULL;};
 
