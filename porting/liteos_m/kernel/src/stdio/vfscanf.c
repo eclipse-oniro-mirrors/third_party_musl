@@ -6,6 +6,8 @@
 #include <limits.h>
 #include <string.h>
 #include <stdint.h>
+#include <errno.h>
+#include <math.h>
 
 #include "stdio_impl.h"
 #include "shgetc.h"
@@ -68,7 +70,7 @@ int vfscanf(FILE *restrict f, const char *restrict fmt, va_list ap)
 	int invert;
 	int matches=0;
 	unsigned long long x;
-	long double y;
+	ldouble_t y;
 	off_t pos = 0;
 	unsigned char scanset[257];
 	size_t i, k;
@@ -304,12 +306,25 @@ int vfscanf(FILE *restrict f, const char *restrict fmt, va_list ap)
 			if (dest) switch (size) {
 			case SIZE_def:
 				*(float *)dest = y;
+				/* Only a *finite* intermediate can narrow-overflow; an
+				 * infinite y is the inf spelling (errno must stay 0) or
+				 * an intermediate overflow already flagged by the
+				 * parser (same rule as strtox). */
+				if (!isinf(y) && isinf(*(float *)dest)) {
+					errno = ERANGE;
+				}
 				break;
 			case SIZE_l:
 				*(double *)dest = y;
+				if (!isinf(y) && isinf(*(double *)dest)) {
+					errno = ERANGE;
+				}
 				break;
 			case SIZE_L:
-				*(long double *)dest = y;
+				*(long double *)dest = (long double)y;
+				if (!isinf(y) && isinf(*(long double *)dest)) {
+					errno = ERANGE;
+				}
 				break;
 			}
 			break;

@@ -9,6 +9,18 @@
 #include "shgetc.h"
 #include "floatscan.h"
 
+#ifdef LOSCFG_SUPPORT_LONG_DOUBLE
+#define LD_SCALBN   scalbnl
+#define LD_FMOD     fmodl
+#define LD_FABS     fabsl
+#define LD_COPYSIGN copysignl
+#else
+#define LD_SCALBN   scalbn
+#define LD_FMOD     fmod
+#define LD_FABS     fabs
+#define LD_COPYSIGN copysign
+#endif
+
 #if LDBL_MANT_DIG == 53 && LDBL_MAX_EXP == 1024
 
 #define LD_B1B_DIG 2
@@ -60,7 +72,7 @@ static long long scanexp(FILE *f, int pok)
 }
 
 
-static long double decfloat(FILE *f, int c, int bits, int emin, int sign, int pok)
+static ldouble_t decfloat(FILE *f, int c, int bits, int emin, int sign, int pok)
 {
 	uint32_t x[KMAX];
 	static const uint32_t th[] = { LD_B1B_MAX };
@@ -73,9 +85,9 @@ static long double decfloat(FILE *f, int c, int bits, int emin, int sign, int po
 	int e2;
 	int emax = -emin-bits+3;
 	int denormal = 0;
-	long double y;
-	long double frac=0;
-	long double bias=0;
+	ldouble_t y;
+	ldouble_t frac=0;
+	ldouble_t bias=0;
 	static const int p10s[] = { 10, 100, 1000, 10000,
 		100000, 1000000, 10000000, 100000000 };
 
@@ -141,14 +153,14 @@ static long double decfloat(FILE *f, int c, int bits, int emin, int sign, int po
 
 	/* Optimize small integers (w/no exponent) and over/under-flow */
 	if (lrp==dc && dc<10 && (bits>30 || x[0]>>bits==0))
-		return sign * (long double)x[0];
+		return sign * (ldouble_t)x[0];
 	if (lrp > -emin/2) {
 		errno = ERANGE;
-		return sign * LDBL_MAX * LDBL_MAX;
+		return sign * (ldouble_t)INFINITY;
 	}
 	if (lrp < emin-2*LDBL_MANT_DIG) {
 		errno = ERANGE;
-		return sign * LDBL_MIN * LDBL_MIN;
+		return sign * (ldouble_t)0.0;
 	}
 
 	/* Align incomplete final B1B digit */
@@ -165,11 +177,11 @@ static long double decfloat(FILE *f, int c, int bits, int emin, int sign, int po
 
 	/* Optimize small to mid-size integers (even in exp. notation) */
 	if (lnz<9 && lnz<=rp && rp < 18) {
-		if (rp == 9) return sign * (long double)x[0];
-		if (rp < 9) return sign * (long double)x[0] / p10s[8-rp];
+		if (rp == 9) return sign * (ldouble_t)x[0];
+		if (rp < 9) return sign * (ldouble_t)x[0] / p10s[8-rp];
 		int bitlim = bits-3*(int)(rp-9);
 		if (bitlim>30 || x[0]>>bitlim==0)
-			return sign * (long double)x[0] * p10s[rp-10];
+			return sign * (ldouble_t)x[0] * p10s[rp-10];
 	}
 
 	/* Drop trailing zeros */
@@ -257,7 +269,7 @@ static long double decfloat(FILE *f, int c, int bits, int emin, int sign, int po
 	/* Assemble desired bits into floating point variable */
 	for (y=i=0; i<LD_B1B_DIG; i++) {
 		if (((a+i) & MASK)==z) x[(z=((z+1) & MASK))-1] = 0;
-		y = 1000000000.0L * y + x[(a+i) & MASK];
+		y = (ldouble_t)1000000000.0 * y + x[(a+i) & MASK];
 	}
 
 	y *= sign;
@@ -271,8 +283,8 @@ static long double decfloat(FILE *f, int c, int bits, int emin, int sign, int po
 
 	/* Calculate bias term to force rounding, move out lower bits */
 	if (bits < LDBL_MANT_DIG) {
-		bias = copysignl(scalbn(1, 2*LDBL_MANT_DIG-bits-1), y);
-		frac = fmodl(y, scalbn(1, LDBL_MANT_DIG-bits));
+		bias = LD_COPYSIGN(LD_SCALBN(1, 2*LDBL_MANT_DIG-bits-1), y);
+		frac = LD_FMOD(y, LD_SCALBN(1, LDBL_MANT_DIG-bits));
 		y -= frac;
 		y += bias;
 	}
@@ -290,7 +302,7 @@ static long double decfloat(FILE *f, int c, int bits, int emin, int sign, int po
 			else
 				frac += 0.75*sign;
 		}
-		if (LDBL_MANT_DIG-bits >= 2 && !fmodl(frac, 1))
+		if (LDBL_MANT_DIG-bits >= 2 && !LD_FMOD(frac, 1))
 			frac++;
 	}
 
@@ -298,7 +310,7 @@ static long double decfloat(FILE *f, int c, int bits, int emin, int sign, int po
 	y -= bias;
 
 	if (((e2+LDBL_MANT_DIG) & INT_MAX) > emax-5) {
-		if (fabsl(y) >= 2/LDBL_EPSILON) {
+		if (LD_FABS(y) >= 2/(ldouble_t)LDBL_EPSILON) {
 			if (denormal && bits==LDBL_MANT_DIG+e2-emin)
 				denormal = 0;
 			y *= 0.5;
@@ -308,15 +320,15 @@ static long double decfloat(FILE *f, int c, int bits, int emin, int sign, int po
 			errno = ERANGE;
 	}
 
-	return scalbnl(y, e2);
+	return LD_SCALBN(y, e2);
 }
 
-static long double hexfloat(FILE *f, int bits, int emin, int sign, int pok)
+static ldouble_t hexfloat(FILE *f, int bits, int emin, int sign, int pok)
 {
 	uint32_t x = 0;
-	long double y = 0;
-	long double scale = 1;
-	long double bias = 0;
+	ldouble_t y = 0;
+	ldouble_t scale = 1;
+	ldouble_t bias = 0;
 	int gottail = 0, gotrad = 0, gotdig = 0;
 	long long rp = 0;
 	long long dc = 0;
@@ -387,11 +399,11 @@ static long double hexfloat(FILE *f, int bits, int emin, int sign, int pok)
 	if (!x) return sign * 0.0;
 	if (e2 > -emin) {
 		errno = ERANGE;
-		return sign * LDBL_MAX * LDBL_MAX;
+		return sign * (ldouble_t)INFINITY;
 	}
 	if (e2 < emin-2*LDBL_MANT_DIG) {
 		errno = ERANGE;
-		return sign * LDBL_MIN * LDBL_MIN;
+		return sign * (ldouble_t)0.0;
 	}
 
 	while (x < 0x80000000) {
@@ -411,19 +423,23 @@ static long double hexfloat(FILE *f, int bits, int emin, int sign, int pok)
 	}
 
 	if (bits < LDBL_MANT_DIG)
-		bias = copysignl(scalbn(1, 32+LDBL_MANT_DIG-bits-1), sign);
+		bias = LD_COPYSIGN(LD_SCALBN(1, 32+LDBL_MANT_DIG-bits-1), sign);
 
 	if (bits<32 && y && !(x&1)) x++, y=0;
 
-	y = bias + sign*(long double)x + sign*y;
+	y = bias + sign*(ldouble_t)x + sign*y;
 	y -= bias;
 
 	if (!y) errno = ERANGE;
-
-	return scalbnl(y, e2);
+	ldouble_t r = LD_SCALBN(y, e2);
+	if (isinf(r)) {
+		errno = ERANGE;
+		return sign * (ldouble_t)INFINITY;
+	}
+	return r;
 }
 
-long double __floatscan(FILE *f, int prec, int pok)
+ldouble_t __floatscan(FILE *f, int prec, int pok)
 {
 	int sign = 1;
 	size_t i;
