@@ -1663,6 +1663,7 @@ musl_src_file = [
   "src/internal/malloc_config.h",
   "src/internal/malloc_random.h",
   "src/internal/hilog_adapter.h",
+  "src/internal/hisysevent_report.h",
   "src/internal/musl_log.h",
   "src/internal/musl_log.c",
   "src/internal/network_conf_function.c",
@@ -3128,6 +3129,7 @@ musl_src_files_ext = [
   "src/hisysevent_easy/easy_event_encoder.c",
   "src/hisysevent_easy/easy_socket_writer.c",
   "src/hisysevent_easy/easy_util.c",
+  "src/hisysevent_easy/hisysevent_report.c",
   "src/hisysevent_easy/hisysevent_easy.c",
 ]
 
