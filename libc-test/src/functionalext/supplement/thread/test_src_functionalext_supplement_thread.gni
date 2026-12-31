@@ -49,6 +49,7 @@ functionalext_supplement_thread_test = [
   "pthread_rwlockattr_destroy",
   "pthread_rwlockattr_setpshared",
   "pthread_setschedprio",
+  "sem_nsems_max",
   "cnd_init",
   "cnd_signal",
   "cnd_timedwait",

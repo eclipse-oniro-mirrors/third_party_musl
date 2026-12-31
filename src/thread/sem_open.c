@@ -16,6 +16,10 @@
 #include "lock.h"
 #include "fork_impl.h"
 
+#ifdef OHOS_ENABLE_SEM_HISYSEVENT
+#include "hisysevent_report.h"
+#endif
+
 #define malloc __libc_malloc
 #define calloc __libc_calloc
 #define realloc undef
@@ -28,6 +32,38 @@ static struct {
 } *semtab;
 static volatile int lock[1];
 volatile int *const __sem_open_lockptr = lock;
+
+#ifdef OHOS_ENABLE_SEM_HISYSEVENT
+#define SEM_NSEMS_REPORT_THRESHOLD 240
+#define SEM_REPORT_SAMPLE_RATE 1000U
+
+static unsigned int g_sem_nsems_used_count = 0;
+static pid_t sem_report_pid = -1;
+
+/* Called under lock only for a new mapping. Each process gets one
+ * sampling attempt, even if reporting is skipped or fails. After fork,
+ * the child inherits the mappings but gets its own attempt. */
+static unsigned int reserve_sem_report(void)
+{
+	if (++g_sem_nsems_used_count < SEM_NSEMS_REPORT_THRESHOLD) {
+		return 0;
+	}
+
+	pid_t pid = getpid();
+	if (sem_report_pid == pid) {
+		return 0;
+	}
+	sem_report_pid = pid;
+	return g_sem_nsems_used_count;
+}
+
+static inline void report_sem_usage(unsigned int used)
+{
+	(void)__musl_hisysevent_report(SEM_REPORT_SAMPLE_RATE,
+		"PTHREAD_KEY_EXHAUSTED", MUSL_REPORT_PROCESS_NAME,
+		"sem_nsems_used=%u", used);
+}
+#endif
 
 #define FLAGS (O_RDWR|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK)
 
@@ -43,6 +79,9 @@ sem_t *sem_open(const char *name, int flags, ...)
 	struct timespec ts;
 	struct stat st;
 	char buf[NAME_MAX+10];
+#ifdef OHOS_ENABLE_SEM_HISYSEVENT
+	unsigned int report_count = 0;
+#endif
 
 	if (!(name = __shm_mapname(name, buf)))
 		return SEM_FAILED;
@@ -156,10 +195,19 @@ sem_t *sem_open(const char *name, int flags, ...)
 		slot = i;
 		map = semtab[i].sem;
 	}
+#ifdef OHOS_ENABLE_SEM_HISYSEVENT
+	/* No existing mapping was found after scanning the entire table. */
+	if (i == SEM_NSEMS_MAX) {
+		report_count = reserve_sem_report();
+	}
+#endif
 	semtab[slot].refcnt++;
 	semtab[slot].sem = map;
 	semtab[slot].ino = st.st_ino;
 	UNLOCK(lock);
+#ifdef OHOS_ENABLE_SEM_HISYSEVENT
+	if (report_count) report_sem_usage(report_count);
+#endif
 	pthread_setcancelstate(cs, 0);
 	return map;
 
@@ -186,6 +234,11 @@ int sem_close(sem_t *sem)
 	}
 	semtab[i].sem = 0;
 	semtab[i].ino = 0;
+#ifdef OHOS_ENABLE_SEM_HISYSEVENT
+	if (g_sem_nsems_used_count) {
+		--g_sem_nsems_used_count;
+	}
+#endif
 	UNLOCK(lock);
 	munmap(sem, sizeof *sem);
 	return 0;
@@ -204,6 +257,9 @@ sem_t *group_sem_open(const char *name, int flags, gid_t gid, ...)
 	struct timespec ts;
 	struct stat st;
 	char buf[__GROUP_SHM_PATH_MAX];
+#ifdef OHOS_ENABLE_SEM_HISYSEVENT
+	unsigned int report_count = 0;
+#endif
 
 	if (!(name = __group_shm_mapname(name, gid, buf))) {
 		return SEM_FAILED;
@@ -324,10 +380,19 @@ sem_t *group_sem_open(const char *name, int flags, gid_t gid, ...)
 		slot = i;
 		map = semtab[i].sem;
 	}
+#ifdef OHOS_ENABLE_SEM_HISYSEVENT
+	/* No existing mapping was found after scanning the entire table. */
+	if (i == SEM_NSEMS_MAX) {
+		report_count = reserve_sem_report();
+	}
+#endif
 	semtab[slot].refcnt++;
 	semtab[slot].sem = map;
 	semtab[slot].ino = st.st_ino;
 	UNLOCK(lock);
+#ifdef OHOS_ENABLE_SEM_HISYSEVENT
+	if (report_count) report_sem_usage(report_count);
+#endif
 	(void)pthread_setcancelstate(cs, 0);
 	return map;
 

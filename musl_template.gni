@@ -365,7 +365,11 @@ template("static_and_shared_libs_template") {
         musl_arch != "riscv32" &&
         (target_name == "soft_musl_src_shared" ||
          target_name == "soft_musl_src_shared_sp")) {
-      defines += [ "OHOS_ENABLE_PTHREAD_KEY_HISYSEVENT" ]
+      sources_orig += [ "src/hisysevent_easy/hisysevent_report.c" ]
+      defines += [
+        "OHOS_ENABLE_PTHREAD_KEY_HISYSEVENT",
+        "OHOS_ENABLE_SEM_HISYSEVENT",
+      ]
     }
     defines += [ "FEATURE_ICU_LOCALE" ]
     if (musl_use_icu_locale == true) {
